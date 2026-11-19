@@ -260,7 +260,7 @@ const sortedPlayers = [...players].sort(byName);
                             <span class="js-kit">{KIT_LABELS[kit]}</span>
                             <span class="js-no">
                               {jersey.number ?? "–"}
-                              {shared && <sup class="js-shared">×{others.length}</sup>}
+                              {shared && <sup class="js-shared" aria-hidden="true">*</sup>}
                             </span>
                             <span class="js-size">{jersey.size}</span>
                             <span class="js-st">{JERSEY_STATUS_LABELS[jersey.status]}</span>
@@ -294,7 +294,7 @@ const sortedPlayers = [...players].sort(byName);
         </div>
       )
     }
-    <p class="muted small">On loan: the team owns the jersey, and the Player gives it back at the end of the season. ×2: two Jerseys have this number.</p>
+    <p class="muted small">On loan: the team owns the jersey, and the Player gives it back at the end of the season. *: another Jersey of this Kit has the same number. The Numbers board below shows who.</p>
   </section>
 
   <section>

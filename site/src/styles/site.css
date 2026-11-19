@@ -7370,8 +7370,8 @@ form.sync {
 }
 
 .js-shared {
-  margin-left: 2px;
-  font: 700 10px/1 var(--body);
+  margin-left: 1px;
+  font: 800 16px/1 var(--body);
   color: #f5c542;
 }
 
