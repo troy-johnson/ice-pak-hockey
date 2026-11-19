@@ -5857,7 +5857,7 @@ body.mgr-area .acct-btn {
 
 /* Manager pages: "Public site" moves into the account menu, so the header fits on one row. */
 @media (min-width: 761px) {
-  :root:not([data-mstyle="strip"]) body.mgr-area .site-head nav a[href="home.html"] {
+  :root:not([data-mstyle="strip"]) body.mgr-area .site-head nav a[href="/"] {
     display: none;
   }
 }
