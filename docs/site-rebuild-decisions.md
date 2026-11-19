@@ -24,6 +24,7 @@ Each "not verified" item is a fact that nobody checked against a primary source.
 - **Opponent logos:** the site uses the 17 opponent logos, NHL logos included. Troy accepted them on 2026-11-16.
 - **Shop page:** the Shop page and its link wait for the Printful Quick Store.
 - **Headline of a Game:** the site writes "Ice Pak at Night Owls" or "Ice Pak vs Wild". A headline in the HHG Game File replaces it.
+- **Calendar Feed:** a Cron Trigger reads the BenchApp calendar each hour, at 17 past. The address has a private key, so it is the Worker secret `CALENDAR_FEED_URL`, and `site/.dev.vars` has it for the dev server. The feed adds each new Game to the newest League Season of the League of its rink, and it changes the date, opponent, side, and rink of a coming Game. A coming Game that BenchApp deletes goes too. A Game with a Box Score keeps its values. A Manager can read the feed at once from the Player Bank page.
 - **Next game:** the Home page shows the next game with the date, opponent, rink, and League.
 - **Dropped:** news posts, comments, text alerts, player logins, contact data, and the custom shop checkout.
 
@@ -62,6 +63,7 @@ Each "not verified" item is a fact that nobody checked against a primary source.
 - **Playoffs:** a playoff run is part of its League Season. Each Game has a type: regular, playoff, or preseason. The Old Site kept the playoffs as a separate season.
 - **Home and away:** the old Games have no home or away data. A Game with no such data shows Ice Pak as the home team. The database keeps no value for it, so a Manager can set the real side later.
 - **Goalies:** some Players play goalie in one Game and skate in another. Each Game Player has a goalie mark. The stats show the position from the Player Bank, and a Manager corrects it there.
+- **UHL Games:** the 20 UHL Games of summer 2021 have no Scoresheets, and the Old Site has no opponent goals for them. The Ice Pak goals count for the Players, and the Games have no final score. Troy confirmed on 2026-11-18.
 - **No Box Score:** a Game with no Scoresheet and no Box Score shows the tag "No Box Score". The site gets this state from the data.
 - **Game Players from HHG:** the Import adds the Players that HHG lists. A Manager adds the other Players.
 - **BenchApp as a source:** BenchApp has each Game from Winter 2021-22, with the date, opponent, rink, side, type, and score. Troy confirmed on 2026-11-16:

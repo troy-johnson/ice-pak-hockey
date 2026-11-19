@@ -63,6 +63,41 @@ BENCHAPP_SEASONS = {
     520964: "MIC Summer '26",
     522761: "County Winter '26-27",
 }
+# Troy, 2026-11-18: the goalies of each League Season, in order. In each Game with no goalie mark,
+# the first of them who is a Game Player is the goalie. A fill-in keeps the BenchApp mark.
+GOALIES_BY_LEAGUE_SEASON = {
+    "UHL Summer '21": ["Dave Dries"],
+    "County Summer '21": ["Trevor Tilk"],
+    # "Matt Turner for a bulk, some Jared Ferrin as well."
+    **{
+        name: ["Matt Turner", "Jared Ferrin"]
+        for name in ("County Winter '21-22", "County Summer '22", "County Winter '22-23", "County Summer '23")
+    },
+    # "Scott Wade has been the goalie for most of the games since 2024."
+    **{
+        name: ["Scott Wade"]
+        for name in (
+            "County Winter '23-24", "County Summer '24", "County Winter '24-25", "County Summer '25",
+            "County Winter '25-26", "MIC Spring '26", "County Summer '26", "MIC Summer '26", "County Winter '26-27",
+        )
+    },
+}
+# The goalie of single Games, from the BenchApp chats (read on 2026-11-18). A fill-in goalie often has
+# no BenchApp check-in, so the load adds the goalie as a Game Player.
+GOALIE_GAMES = {
+    "2023-11-19 18:45": "Reid Jacobson",  # "Looking forward to your debut! Thanks Reid!"
+    "2024-05-08 19:45": "Dave Dries",  # "In goal tomorrow ... Ice Pak alumnus Dave Dries!"
+    "2024-05-13 21:45": "Danny Parker",  # "We have found a goalie! Guy named Danny Parker."
+    "2024-10-27 16:30": "Reid Jacobson",  # the lines of the day end with "Reid"
+    "2024-12-22 20:15": "Ben Lieberman",  # "Ben Lieberman gets the call-up!"
+    "2025-07-14 20:15": "Ben Lieberman",  # "Ben Lieberman is in goal tonight!"
+    "2026-05-15 22:30": "Joe Darnell",  # "We have Joe Darnell in net tonight."
+    "2025-03-18 20:30": "Dennis Lucero",  # "Dennis Lucero will be in net tonight."
+    "2026-06-19 21:15": "Dennis Lucero",  # "Dennis Lucero will be in net tomorrow night!"
+    "2026-07-29 18:45": "Tara Riley",  # "We've got Tara Riley in goal tonight."
+}
+# Sub goalies from the chats. Troy, 2026-11-18: they become Players.
+SUB_GOALIES = ["Dennis Lucero", "Tara Riley"]
 MANAGER_ROSTERS = {"MIC Winter '26", "County Summer '26", "MIC Summer '26", "County Winter '26-27"}
 # The events of "2026 Summer (Mammoth)" before this day are copies of the MIC Spring '26 Games.
 MIC_SUMMER_26_FIRST_DAY = "2026-07-28"
@@ -522,6 +557,12 @@ def write_sql():
             score = [None, None]
             report["No Box Score"] += 1
 
+        # Troy, 2026-11-18: the UHL Games have no Scoresheets, and the Old Site has no opponent goals for them.
+        # The Ice Pak goals count for the Players, and the Games have no final score.
+        if game["league"] == "UHL":
+            score = [None, None]
+            report["UHL Game with no final score"] += 1
+
         game_type = link["type"] if link else GAME_TYPES[seasons[old["seasonId"]]["type"]]
         rink = (link and link["rink"]) or (old and rinks_by_id.get(old["locationId"]))
         recap = (old and (old["video"] or old["embedLink"])) or ""
@@ -601,6 +642,24 @@ def write_sql():
             f"WHERE starts_at = {quote(row['starts_at'])} "
             f"AND opponent_id = (SELECT id FROM opponents WHERE name = {quote(row['opponent'])}) "
             "AND hhg_game_id IS NULL;"
+        )
+
+    for name in SUB_GOALIES:
+        first, last = split_name(name)
+        out.append("INSERT OR IGNORE INTO players (first_name, last_name, position) "
+                   f"VALUES ({quote(first)}, {quote(last)}, 'goalie');")
+    for starts_at, goalie in GOALIE_GAMES.items():
+        game_ref = f"(SELECT id FROM games WHERE starts_at = {quote(starts_at)} AND hhg_game_id IS NULL)"
+        out.append(f"UPDATE game_players SET is_goalie = 0 WHERE game_id = {game_ref};")
+        out.append(f"INSERT INTO game_players (game_id, player_id, is_goalie) VALUES ({game_ref}, {player_ref(goalie)}, 1) "
+                   "ON CONFLICT (game_id, player_id) DO UPDATE SET is_goalie = 1;")
+
+    for league_season, goalie in ((name, each) for name, goalies in GOALIES_BY_LEAGUE_SEASON.items() for each in goalies):
+        out.append(
+            f"UPDATE game_players SET is_goalie = 1 WHERE player_id = {player_ref(goalie)} "
+            "AND game_id IN (SELECT id FROM games WHERE hhg_game_id IS NULL AND league_season_id = "
+            f"(SELECT id FROM league_seasons WHERE name = {quote(league_season)})) "
+            "AND game_id NOT IN (SELECT game_id FROM game_players WHERE is_goalie = 1);"
         )
 
     # The Rosters of the past League Seasons, from BenchApp. An existing Roster Answer stays.
