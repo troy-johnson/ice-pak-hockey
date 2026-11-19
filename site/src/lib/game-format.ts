@@ -223,3 +223,12 @@ export function seasonLabel(leagueSeason: string): string {
 export function leagueSeasonLabel(leagueSeason: string, league: string): string {
   return `${leagueLabel(league)} ${seasonLabel(leagueSeason)}`;
 }
+
+/** The address part of the Opponent page, from the opponent name: "The Yetis" gives "the-yetis". */
+export function opponentSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}

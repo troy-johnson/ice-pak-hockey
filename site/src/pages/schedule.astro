@@ -8,6 +8,7 @@ import {
   leagueSeasonLabel,
   monthName,
   opponentName,
+  opponentSlug,
   resultLabel,
   shortDate,
   utahTime,
@@ -184,7 +185,7 @@ const RESULT_CLASS = { win: "w", loss: "l", tie: "t" } as const;
                       <small>{clockTime(game.startsAt)}</small>
                     </td>
                     <td class="match">
-                      <a href={`/games/${game.id}`}>
+                      <a href={game.opponent ? `/opponents/${opponentSlug(game.opponent.name)}` : `/games/${game.id}`}>
                         <OppMark opponent={game.opponent} />
                         <span>{versus(game.side)}</span>
                         <b>{opponentName(game.opponent)}</b>
@@ -235,7 +236,7 @@ const RESULT_CLASS = { win: "w", loss: "l", tie: "t" } as const;
                         <small>{game.startsAt.slice(0, 4)}</small>
                       </td>
                       <td class="match">
-                        <a href={`/games/${game.id}`}>
+                        <a href={game.opponent ? `/opponents/${opponentSlug(game.opponent.name)}` : `/games/${game.id}`}>
                           <OppMark opponent={game.opponent} />
                           <span>{versus(game.side)}</span>
                           <b>{opponentName(game.opponent)}</b>

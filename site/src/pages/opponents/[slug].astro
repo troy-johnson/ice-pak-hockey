@@ -1,0 +1,159 @@
+---
+// The Opponent page: the record of Ice Pak against one opponent, each Game, and the top scorers in those Games.
+import Base from "../../layouts/Base.astro";
+import GameTags from "../../components/site/GameTags.astro";
+import OppMark from "../../components/site/OppMark.astro";
+import PlayerCell from "../../components/site/PlayerCell.astro";
+import { clockTime, leagueSeasonLabel, opponentName, opponentSlug, shortDate, utahTime } from "../../lib/game-format";
+import { gamesOf, playersById, statData } from "../../lib/site-data";
+import { byStat, formatRecord, only, played, result, skaterLines, teamRecord } from "../../lib/stats";
+
+export const prerender = false;
+
+const now = utahTime(new Date());
+const allGames = await gamesOf(Astro.locals);
+const games = allGames.filter((game) => game.opponent && opponentSlug(game.opponent.name) === Astro.params.slug);
+if (games.length === 0) return new Response(null, { status: 404 });
+
+const opponent = games[0].opponent!;
+const name = opponentName(opponent);
+const past = games.filter((game) => game.startsAt < now).reverse();
+const next = games.find((game) => game.startsAt >= now);
+const record = teamRecord(past);
+const scored = past.filter((game) => result(game) !== null);
+let streak = 0;
+const streakKind = scored[0] ? result(scored[0]) : null;
+for (const game of scored) {
+  if (result(game) !== streakKind) break;
+  streak += 1;
+}
+const STREAK_LABELS = { win: "Win streak", loss: "Losing streak", tie: "Tie streak" } as const;
+
+const ids = new Set(past.map((game) => game.id));
+const [data, players] = await Promise.all([statData(allGames), playersById()]);
+const scorers = skaterLines(only(played(data, now), (game) => ids.has(game.id)))
+  .filter((line) => line.points > 0)
+  .sort(byStat("points"))
+  .slice(0, 10);
+const firstYear = past.at(-1)?.startsAt.slice(0, 4);
+---
+
+<Base title={`${name} · Ice Pak Hockey`} current="schedule">
+  <div slot="band" class="band">
+    <div class="wrap">
+      <p class="crumbs"><a href="/schedule?view=list">Schedule</a> / {name}</p>
+      <div class="opp-head">
+        <OppMark opponent={opponent} />
+        <div>
+          <span class="label">Opponent</span>
+          <h1>{name}</h1>
+          <p class="bio">
+            {past.length === 1 ? "1 Game" : `${past.length} Games`}
+            {firstYear && ` since ${firstYear}`}
+            {next && ` · Next game ${shortDate(next.startsAt)} · ${clockTime(next.startsAt)}`}
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card strip team" style="--n:5">
+    <span class="title">Ice Pak against {name}</span>
+    <div class="key"><span class="label">Record</span><b>{formatRecord(record)}</b></div>
+    <div><span class="label">GP</span><b>{record.gamesPlayed}</b></div>
+    <div><span class="label">GF</span><b>{record.goalsFor}</b></div>
+    <div><span class="label">GA</span><b>{record.goalsAgainst}</b></div>
+    <div><span class="label">{streakKind ? STREAK_LABELS[streakKind] : "Streak"}</span><b>{streak || "–"}</b></div>
+  </div>
+
+  <div class="two-col">
+    <section>
+      <div class="sec-head"><h2>Game history</h2></div>
+      <div class="card table-wrap">
+        <table class="sched hist">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Result</th>
+              <th>Season</th>
+              <th class="wide-only">Rink</th>
+              <th>Video</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              past.map((game) => {
+                const outcome = result(game);
+                return (
+                  <tr>
+                    <td class="date">
+                      {shortDate(game.startsAt)}
+                      <small>{game.startsAt.slice(0, 4)}</small>
+                    </td>
+                    <td class="score">
+                      <a href={`/games/${game.id}`}>
+                        {outcome ? (
+                          <>
+                            <span class:list={["tag", outcome]}>{outcome[0].toUpperCase()}</span>
+                            {game.icePakScore}-{game.opponentScore}
+                            {game.shootout && " SO"}
+                          </>
+                        ) : (
+                          <span class="muted">–</span>
+                        )}
+                      </a>
+                    </td>
+                    <td class="muted">{leagueSeasonLabel(game.leagueSeason, game.league)}</td>
+                    <td class="wide-only muted">{game.rink}</td>
+                    <td class="watch">
+                      <GameTags game={game} showResult={false} />
+                    </td>
+                  </tr>
+                );
+              })
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section>
+      <div class="sec-head"><h2>Top scorers against {name}</h2></div>
+      {
+        scorers.length === 0 ? (
+          <p class="muted">No Ice Pak goal against {name} is on the site yet.</p>
+        ) : (
+          <div class="card table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="n">#</th>
+                  <th>Player</th>
+                  <th class="n">G</th>
+                  <th class="n">A</th>
+                  <th class="n sorted">P</th>
+                </tr>
+              </thead>
+              <tbody>
+                {scorers.map((line) => {
+                  const player = players.get(line.playerId);
+                  return (
+                    <tr>
+                      <td class="n num">{player?.number ?? "–"}</td>
+                      <td class="name">
+                        <PlayerCell player={player} />
+                      </td>
+                      <td class="n">{line.goals}</td>
+                      <td class="n">{line.assists}</td>
+                      <td class="n sorted">{line.points}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )
+      }
+    </section>
+  </div>
+  <p class="muted">The record counts only the Games with a final score.</p>
+</Base>

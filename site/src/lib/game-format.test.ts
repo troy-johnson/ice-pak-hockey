@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  opponentSlug,
   bugRows,
   clockTime,
   gameTitle,
@@ -140,5 +141,13 @@ describe("League labels", () => {
   it("splits the Season from a League Season name", () => {
     expect(seasonLabel("County Winter '26-27")).toBe("Winter '26-27");
     expect(leagueSeasonLabel("MIC Spring '26", "MIC")).toBe("Mammoth Spring '26");
+  });
+});
+
+describe("opponentSlug", () => {
+  it("makes an address part from the name", () => {
+    expect(opponentSlug("The Yetis")).toBe("the-yetis");
+    expect(opponentSlug("Skate & Score")).toBe("skate-and-score");
+    expect(opponentSlug("Geri-Hattricks")).toBe("geri-hattricks");
   });
 });

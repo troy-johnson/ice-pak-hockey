@@ -1,0 +1,57 @@
+---
+// The Shop page. The Printful Quick Store does not exist yet, so the page says that the store opens soon.
+import Base from "../layouts/Base.astro";
+
+/** The address of the Printful Quick Store. Empty until Troy creates the store. */
+const STORE_URL = "";
+---
+
+<Base title="Shop · Ice Pak Hockey" current="shop" description="Tees, hoodies, hats, and stickers with the Ice Pak crest.">
+  <div slot="band" class="band">
+    <div class="wrap">
+      <div class="shop-top">
+        <div class="copy">
+          <h1>Shop</h1>
+          <p>Tees, hoodies, hats, and stickers with the Ice Pak crest. Printful prints each order and ships it to you.</p>
+          {
+            STORE_URL ? (
+              <>
+                <a class="button" href={STORE_URL} target="_blank" rel="noopener">
+                  Open the Ice Pak store
+                </a>
+                <p class="muted">The store opens on printful.com in a new tab.</p>
+              </>
+            ) : (
+              <>
+                <span class="button" aria-disabled="true">Store opens soon</span>
+                <p class="muted">The Ice Pak store on Printful is not open yet.</p>
+              </>
+            )
+          }
+        </div>
+        <div class="products">
+          <figure>
+            <img src="/img/shop-tee-navy.jpg" alt="Heather midnight navy tee with the Ice Pak crest" />
+            <figcaption>Ice Pak Hockey Tee <span class="muted">· Heather Midnight Navy</span></figcaption>
+          </figure>
+          <figure>
+            <img src="/img/shop-tee-heather.jpg" alt="Athletic heather tee with the Ice Pak crest" />
+            <figcaption>Ice Pak Hockey Tee <span class="muted">· Athletic Heather</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <div class="sec-head"><h2>Before you order</h2></div>
+    <ul class="facts">
+      <li class="card"><b>Also in the store</b><span class="muted">Hoodies, snapback hats, trucker hats, dad hats, and stickers.</span></li>
+      <li class="card"><b>Shipping</b><span class="muted">The store ships to US addresses only.</span></li>
+      <li class="card">
+        <b>Payment and returns</b><span class="muted">Printful takes the payment and handles each return. The team does not see your card.</span>
+      </li>
+      <li class="card"><b>Team jerseys</b><span class="muted">The store does not sell game jerseys. Ask a Manager.</span></li>
+    </ul>
+  </section>
+</Base>

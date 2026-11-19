@@ -10,6 +10,7 @@ import {
   lineScore,
   longDate,
   opponentName,
+  opponentSlug,
   periodName,
   shortDate,
   utahTime,
@@ -76,10 +77,12 @@ const facts = [
   game.rink,
   seasonName,
   game.gameType === "regular" ? null : GAME_TYPE_LABELS[game.gameType],
-  game.opponent && against.wins + against.losses + against.ties > 0
-    ? `All time against ${game.opponent.name}: ${formatRecord(against)}`
-    : null,
 ].filter(Boolean);
+const opponentHref = game.opponent ? `/opponents/${opponentSlug(game.opponent.name)}` : null;
+const againstText =
+  game.opponent && against.wins + against.losses + against.ties > 0
+    ? `All time against ${opponentName(game.opponent)}: ${formatRecord(against)}`
+    : null;
 const neighbour = (other: (typeof games)[number]) =>
   `${shortDate(other.startsAt)} · ${versus(other.side)} ${opponentName(other.opponent)}`;
 ---
@@ -95,8 +98,26 @@ const neighbour = (other: (typeof games)[number]) =>
       <p class="crumbs">
         <a href="/schedule?view=list">Schedule</a> / <a href={`/stats?ls=${game.leagueSeasonId}`}>{seasonName}</a>
       </p>
-      <h1>{title}</h1>
-      <p class="muted">{facts.join(" · ")}</p>
+      <h1>
+        {
+          opponentHref ? (
+            <>
+              Ice Pak {versus(game.side)} <a href={opponentHref}>{opponentName(game.opponent)}</a>
+            </>
+          ) : (
+            title
+          )
+        }
+      </h1>
+      <p class="muted">
+        {facts.join(" · ")}
+        {againstText && opponentHref && (
+          <>
+            {" · "}
+            <a href={opponentHref}>{againstText}</a>
+          </>
+        )}
+      </p>
       <div class="game-nav">
         {before ? <a href={`/games/${before.id}`}>‹ {neighbour(before)}</a> : <span />}
         {after && <a href={`/games/${after.id}`}>Next: {neighbour(after)} ›</a>}
