@@ -1,0 +1,287 @@
+---
+// The team ledger: each Charge, Payment, Income, League Fee, and Expense, with the Team Fund and the Balances.
+import Manager from "../../layouts/Manager.astro";
+import { listLeagueSeasons, listPlayers } from "../../lib/db";
+import { cents, count, date, dollars, text } from "../../lib/forms";
+import { leagueSeasonLabel, shortDate, utahTime } from "../../lib/game-format";
+import {
+  balances,
+  balanceTotals,
+  fundChange,
+  LEDGER_KIND_LABELS,
+  LEDGER_KINDS,
+  PAYMENT_METHODS,
+  playerFees,
+  teamFund,
+} from "../../lib/ledger";
+import { addLedgerEntry, deleteLedgerEntry, feeAnswers, listLedger, lockedSeasons, updateLedgerEntry } from "../../lib/manager-db";
+import { oneOf } from "../../lib/roster";
+
+export const prerender = false;
+
+const today = utahTime(new Date()).slice(0, 10);
+let error = "";
+
+if (Astro.request.method === "POST") {
+  const data = await Astro.request.formData();
+  const id = count(data, "id");
+  if (text(data, "intent") === "delete") {
+    await deleteLedgerEntry(id);
+    return Astro.redirect(Astro.url.pathname + Astro.url.search);
+  }
+  const kind = oneOf(text(data, "kind"), LEDGER_KINDS);
+  const forPlayer = kind === "charge" || kind === "payment";
+  const playerId = forPlayer ? count(data, "playerId") : 0;
+  const amount = cents(data, "amount");
+  if (!kind || !amount) {
+    error = "Select a kind and enter an amount.";
+  } else if (forPlayer && !playerId) {
+    error = "A Charge or a Payment needs a Player.";
+  } else {
+    const fields = {
+      entryDate: date(data, "entryDate") ?? today,
+      kind,
+      playerId: forPlayer ? playerId : null,
+      payee: forPlayer ? "" : text(data, "payee"),
+      leagueSeasonId: count(data, "leagueSeasonId") || null,
+      amount,
+      method: kind === "payment" || kind === "income" ? text(data, "method") : "",
+      note: text(data, "note"),
+    };
+    await (id ? updateLedgerEntry(id, fields) : addLedgerEntry(fields));
+    return Astro.redirect(Astro.url.pathname + Astro.url.search);
+  }
+}
+
+const [entries, players, seasons, answers, locked] = await Promise.all([
+  listLedger(),
+  listPlayers(),
+  listLeagueSeasons(),
+  feeAnswers(),
+  lockedSeasons(),
+]);
+const fees = playerFees(answers, locked);
+const totals = balanceTotals(balances(fees, entries));
+const fund = teamFund(entries);
+
+const params = Astro.url.searchParams;
+const seasonFilter = Number(params.get("season")) || 0;
+const playerFilter = Number(params.get("player")) || 0;
+const shown = entries.filter(
+  (entry) => (!seasonFilter || entry.leagueSeasonId === seasonFilter) && (!playerFilter || entry.playerId === playerFilter),
+);
+// The Player Fees of the filter, so that a Player's lines add up to the Balance.
+const shownFees = fees.filter(
+  (fee) => (!seasonFilter || fee.leagueSeasonId === seasonFilter) && (!playerFilter || fee.playerId === playerFilter),
+);
+
+const playerName = new Map(players.map((player) => [player.id, `${player.firstName} ${player.lastName}`]));
+const seasonName = new Map(seasons.map((season) => [season.id, leagueSeasonLabel(season.name, season.leagueShortName)]));
+const sortedPlayers = [...players].sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
+const KIND_CLASS = { charge: "k-charge", payment: "k-in", income: "k-in", "league-fee": "k-out", expense: "k-out" } as const;
+const filterBalance = playerFilter ? (balances(fees, entries, seasonFilter || undefined).get(playerFilter) ?? 0) : null;
+---
+
+<Manager title="Team ledger" crumb="Ledger">
+  <button slot="actions" type="button" class="button" data-open="tx" data-fill={JSON.stringify({ kind: "payment", entryDate: today, playerId: playerFilter ? String(playerFilter) : "" })}>
+    Add a transaction
+  </button>
+
+  {error && <p class="error" role="alert">{error}</p>}
+
+  <div class="card strip team plain money" style="--n:3">
+    <div class="key"><span class="label">Team Fund</span><b>{dollars(fund)}</b></div>
+    <div><span class="label">Owed by Players</span><b>{dollars(totals.owed)}</b></div>
+    <div>
+      <span class="label">Players paid ahead <small>Credit for later fees</small></span><b>{dollars(totals.credit)}</b>
+    </div>
+  </div>
+
+  <div class="modal" id="tx" hidden role="dialog" aria-modal="true" aria-labelledby="tx-title">
+    <form class="card modal-box" method="POST" data-tx-form>
+      <div class="modal-head">
+        <h2 id="tx-title">Transaction</h2>
+        <button type="button" class="nclose" data-close="tx" aria-label="Close">×</button>
+      </div>
+      <input type="hidden" name="id" />
+      <div class="fields two">
+        <label
+          >Kind
+          <select name="kind">{LEDGER_KINDS.map((kind) => <option value={kind}>{LEDGER_KIND_LABELS[kind]}</option>)}</select>
+        </label>
+        <label>Date <input name="entryDate" type="date" value={today} required /></label>
+        <label data-for="player"
+          >Player
+          <select name="playerId">
+            <option value="">Select a Player</option>
+            {sortedPlayers.map((player) => <option value={player.id}>{player.firstName} {player.lastName}</option>)}
+          </select>
+        </label>
+        <label data-for="payee">Payee <input name="payee" placeholder="Mammoth Ice Center" /></label>
+        <label
+          >Season
+          <select name="leagueSeasonId">
+            <option value="">No season</option>
+            {seasons.map((season) => <option value={season.id}>{seasonName.get(season.id)}</option>)}
+          </select>
+        </label>
+        <label>Amount <input name="amount" inputmode="decimal" required /></label>
+        <label data-for="method"
+          >Method
+          <select name="method">{PAYMENT_METHODS.map((method) => <option>{method}</option>)}</select>
+        </label>
+      </div>
+      <label>Note <input name="note" placeholder="Optional" /></label>
+      <div class="actions">
+        <button type="submit" class="button" name="intent" value="save">Save the transaction</button>
+        <button type="button" class="ghost" data-close="tx">Cancel</button>
+        <button type="submit" class="ghost tx-delete" name="intent" value="delete" data-when-edit formnovalidate>Delete the transaction</button>
+      </div>
+    </form>
+  </div>
+
+  <section>
+    <div class="sec-head">
+      <h2>Transactions</h2>
+      <form class="controls" method="get">
+        <select name="season" aria-label="Season" onchange="this.form.submit()">
+          <option value="">All seasons</option>
+          {
+            seasons.map((season) => (
+              <option value={season.id} selected={season.id === seasonFilter}>
+                {seasonName.get(season.id)}
+              </option>
+            ))
+          }
+        </select>
+        <select name="player" aria-label="Player" onchange="this.form.submit()">
+          <option value="">All Players</option>
+          {
+            sortedPlayers.map((player) => (
+              <option value={player.id} selected={player.id === playerFilter}>
+                {player.firstName} {player.lastName}
+              </option>
+            ))
+          }
+        </select>
+        <noscript><button>Show</button></noscript>
+      </form>
+    </div>
+    {
+      filterBalance !== null && (
+        <p class="muted">
+          {playerName.get(playerFilter)}: Balance {dollars(filterBalance)}
+          {filterBalance < 0 && " (credit for later fees)"}
+        </p>
+      )
+    }
+    {
+      shown.length === 0 && shownFees.length === 0 ? (
+        <p class="muted">No transactions yet. Add a Payment, a Charge, or an Expense with "Add a transaction".</p>
+      ) : (
+        <div class="card table-wrap">
+          <table class="ledger">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Kind</th>
+                <th>Who</th>
+                <th class="wide-only">Season</th>
+                <th class="n">Owes</th>
+                <th class="n">Paid</th>
+                <th class="n">Team Fund</th>
+                <th class="n tx-cell" />
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((entry) => {
+                const who = entry.playerId ? (playerName.get(entry.playerId) ?? "Unknown player") : entry.payee || "–";
+                const change = fundChange(entry);
+                return (
+                  <tr>
+                    <td class="date">
+                      {shortDate(`${entry.entryDate} 00:00`)}
+                      <small>{entry.entryDate.slice(0, 4)}</small>
+                    </td>
+                    <td>
+                      <span class:list={["tag", KIND_CLASS[entry.kind]]}>{LEDGER_KIND_LABELS[entry.kind]}</span>
+                    </td>
+                    <td class="name">
+                      {who}
+                      {(entry.note || entry.method) && <small>{[entry.method, entry.note].filter(Boolean).join(" · ")}</small>}
+                    </td>
+                    <td class="muted wide-only">{entry.leagueSeasonId ? seasonName.get(entry.leagueSeasonId) : "–"}</td>
+                    <td class="n">{entry.kind === "charge" ? dollars(entry.amount) : <span class="muted">–</span>}</td>
+                    <td class="n">{entry.kind === "payment" ? dollars(entry.amount) : <span class="muted">–</span>}</td>
+                    <td class:list={["n", "bal", change < 0 ? "owes" : change > 0 ? "credit" : ""]}>
+                      {change === 0 ? <span class="muted">–</span> : `${change > 0 ? "+" : "-"}${dollars(Math.abs(change))}`}
+                    </td>
+                    <td class="n tx-cell">
+                      <button
+                        type="button"
+                        class="ghost small tx-edit"
+                        data-open="tx"
+                        data-fill={JSON.stringify({
+                          id: String(entry.id),
+                          kind: entry.kind,
+                          entryDate: entry.entryDate,
+                          playerId: entry.playerId ? String(entry.playerId) : "",
+                          payee: entry.payee,
+                          leagueSeasonId: entry.leagueSeasonId ? String(entry.leagueSeasonId) : "",
+                          amount: (entry.amount / 100).toFixed(2),
+                          method: entry.method || "Zelle",
+                          note: entry.note,
+                        })}
+                        aria-label={`Edit the transaction of ${who}, ${entry.entryDate}`}
+                      >
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {shownFees.map((fee) => (
+                <tr>
+                  <td class="date muted">Fee Lock</td>
+                  <td>
+                    <span class="tag k-charge">Player Fee</span>
+                  </td>
+                  <td class="name">{playerName.get(fee.playerId)}</td>
+                  <td class="muted wide-only">{seasonName.get(fee.leagueSeasonId)}</td>
+                  <td class="n">{dollars(fee.amount)}</td>
+                  <td class="n muted">–</td>
+                  <td class="n muted">–</td>
+                  <td class="n tx-cell" />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+    <p class="muted small">
+      A Player Fee comes from the Fee Lock of a season. A Charge adds to what a Player owes. A Payment takes from it and adds to the Team Fund.
+      Income adds to the Team Fund. A League Fee or an Expense takes from the Team Fund. A Player's Balance is the sum of the Player Fees and
+      the Charges, less the Payments.
+    </p>
+  </section>
+</Manager>
+
+<script is:inline>
+  (() => {
+  // The form shows the Player for a Charge or a Payment, the payee for the other kinds, and the method for money in.
+  const form = document.querySelector("[data-tx-form]");
+  if (form) {
+    const show = () => {
+      const kind = form.querySelector("[name=kind]").value;
+      const forPlayer = kind === "charge" || kind === "payment";
+      form.querySelector("[data-for=player]").hidden = !forPlayer;
+      form.querySelector("[data-for=payee]").hidden = forPlayer;
+      form.querySelector("[data-for=method]").hidden = !(kind === "payment" || kind === "income");
+    };
+    form.querySelector("[name=kind]")?.addEventListener("change", show);
+    form.addEventListener("filled", show);
+    show();
+  }
+  })();
+</script>

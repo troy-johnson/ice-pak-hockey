@@ -1,25 +1,153 @@
 ---
-import "../styles/manager.css";
+// The layout of a Manager page: the Manager header, the band with the crumbs and the title, and the shared script.
 import Base from "./Base.astro";
 
 interface Props {
   title: string;
-  /** A short line above the title, such as "Roster Builder · MIC". */
-  label?: string;
+  /** The last crumb, such as "Players". The title is the default. */
+  crumb?: string;
 }
 
-const { title, label = "Managers" } = Astro.props;
-const current = Astro.url.pathname.startsWith("/manager/seasons") ? "seasons" : "players";
+const { title, crumb = title } = Astro.props;
+const path = Astro.url.pathname;
+const current = ["seasons", "ledger", "jerseys"].find((name) => path.startsWith(`/manager/${name}`)) ?? "players";
 ---
 
 <Base title={`${title} · Ice Pak`} noindex manager current={current}>
   <div slot="band" class="band">
     <div class="wrap">
-      <span class="label">{label}</span>
-      <h1>{title}</h1>
+      <p class="crumbs"><a href="/manager/players">Manager</a> / {crumb}</p>
+      <div class="title-row">
+        <h1>{title}</h1>
+        <slot name="actions" />
+      </div>
+      <slot name="band" />
     </div>
   </div>
-  <div class="manager">
-    <slot />
-  </div>
+  <slot />
 </Base>
+
+<script>
+  // Modals: a [data-open] button opens the modal with that id, and fills its form from data-fill (JSON).
+  // [data-close], Escape, and a click on the backdrop close it.
+  const close = (modal: HTMLElement) => (modal.hidden = true);
+  document.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement;
+    const opener = target.closest<HTMLElement>("[data-open]");
+    if (opener) {
+      const modal = document.getElementById(opener.dataset.open!);
+      if (!modal) return;
+      const form = modal.querySelector("form");
+      if (form) {
+        form.reset();
+        const values = JSON.parse(opener.dataset.fill ?? "{}") as Record<string, string>;
+        for (const [name, value] of Object.entries(values)) {
+          const field = form.elements.namedItem(name);
+          if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement) {
+            field.value = value;
+          }
+        }
+        form.querySelectorAll<HTMLElement>("[data-when-edit]").forEach((el) => (el.hidden = !values.id));
+        form.dispatchEvent(new Event("filled"));
+      }
+      modal.hidden = false;
+      modal.querySelector<HTMLElement>("input:not([type=hidden]), select")?.focus();
+      return;
+    }
+    const closer = target.closest<HTMLElement>("[data-close]");
+    if (closer) {
+      const modal = document.getElementById(closer.dataset.close!);
+      if (modal) close(modal);
+      return;
+    }
+    if (target.classList.contains("modal")) close(target);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") document.querySelectorAll<HTMLElement>(".modal:not([hidden])").forEach(close);
+  });
+
+  // An inline change posts one field to the page, then the page loads again with the new data.
+  async function post(fields: Record<string, string>) {
+    const body = new FormData();
+    for (const [name, value] of Object.entries(fields)) body.set(name, value);
+    document.body.style.cursor = "progress";
+    const response = await fetch(location.pathname + location.search, { method: "POST", body });
+    if (!response.ok) document.body.dataset.saveFailed = "true";
+    location.reload();
+  }
+
+  // Positions: each F, D, or G button switches. The main position stays first when it is still pressed.
+  document.querySelectorAll<HTMLElement>(".pos-tg[data-player]").forEach((group) => {
+    group.querySelectorAll<HTMLButtonElement>("button").forEach((button) =>
+      button.addEventListener("click", () => {
+        button.setAttribute("aria-pressed", button.getAttribute("aria-pressed") === "true" ? "false" : "true");
+        const pressed = [...group.querySelectorAll("button[aria-pressed=true]")].map((each) => each.textContent ?? "");
+        const main = group.dataset.main ?? "";
+        const letters = [main, ...pressed].filter((letter, index, list) => pressed.includes(letter) && list.indexOf(letter) === index);
+        post({ intent: "positions", id: group.dataset.player!, positions: letters.join("") });
+      }),
+    );
+  });
+
+  // A field with data-field posts its value on change.
+  document.querySelectorAll<HTMLInputElement>("[data-field]").forEach((field) =>
+    field.addEventListener("change", () => post({ intent: field.dataset.field!, id: field.dataset.id!, value: field.value })),
+  );
+
+  // Drag to order: the rows of a [data-order] list. The page gets the ids in the new order.
+  let dragged: HTMLElement | null = null;
+  document.querySelectorAll<HTMLElement>("[data-order] > [draggable=true]").forEach((row) => {
+    row.addEventListener("dragstart", () => {
+      dragged = row;
+      row.classList.add("dragging");
+    });
+    row.addEventListener("dragend", () => {
+      row.classList.remove("dragging");
+      if (!dragged) return;
+      const list = row.parentElement!;
+      dragged = null;
+      post({ intent: "order", ids: [...list.querySelectorAll<HTMLElement>(":scope > [data-id]")].map((each) => each.dataset.id).join(",") });
+    });
+    row.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      if (!dragged || dragged === row || dragged.parentElement !== row.parentElement) return;
+      const box = row.getBoundingClientRect();
+      row.parentElement!.insertBefore(dragged, event.clientY < box.top + box.height / 2 ? row : row.nextSibling);
+    });
+  });
+
+  // Roster Builder: drag a Player card to a column.
+  document.querySelectorAll<HTMLElement>("[data-drop]").forEach((column) => {
+    column.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      column.classList.add("over");
+    });
+    column.addEventListener("dragleave", () => column.classList.remove("over"));
+    column.addEventListener("drop", (event) => {
+      event.preventDefault();
+      column.classList.remove("over");
+      const id = event.dataTransfer?.getData("text/plain");
+      if (id) post({ intent: "answer", playerId: id, answer: column.dataset.drop! });
+    });
+  });
+  document.querySelectorAll<HTMLElement>(".pcard[data-id]").forEach((card) => {
+    card.addEventListener("dragstart", (event) => {
+      event.dataTransfer?.setData("text/plain", card.dataset.id!);
+      card.classList.add("dragging");
+    });
+    card.addEventListener("dragend", () => card.classList.remove("dragging"));
+  });
+
+  // Copy: the text of the element with the id in data-copy.
+  document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((button) =>
+    button.addEventListener("click", async () => {
+      const text = document.getElementById(button.dataset.copy!)?.textContent ?? "";
+      try {
+        await navigator.clipboard.writeText(text.trim());
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select the text to copy it";
+      }
+    }),
+  );
+</script>

@@ -1,17 +1,23 @@
 ---
-import LeagueSeasonForm from "../../../components/LeagueSeasonForm.astro";
+// One League Season: the settings and the Fee Lock, the Roster Builder, the chase message, and the Payments.
 import Manager from "../../../layouts/Manager.astro";
 import {
+  createLeague,
+  createLeagueSeason,
   getLeagueSeason,
   listBoardPlayers,
   listLeagues,
+  listLeagueSeasons,
+  listPlayers,
   setRosterAnswer,
   setRosterGoalie,
   updateLeagueSeason,
 } from "../../../lib/db";
-import { proposePlayerFees } from "../../../lib/fees";
-import { leagueSeasonFields } from "../../../lib/form-fields";
-import { count, dollars, text } from "../../../lib/forms";
+import { proposePlayerFees, MIN_FULL_TIME_COUNT } from "../../../lib/fees";
+import { cents, count, date, dollars, text } from "../../../lib/forms";
+import { leagueLabel, leagueSeasonLabel, plainDate, utahTime } from "../../../lib/game-format";
+import { balances, playerFees, PAYMENT_METHODS } from "../../../lib/ledger";
+import { addLedgerEntry, feeAnswers, listLedger, lockedSeasons, lockFee, unlockFee } from "../../../lib/manager-db";
 import {
   byPriority,
   chaseMessage,
@@ -19,6 +25,7 @@ import {
   oneOf,
   positionCounts,
   ROSTER_ANSWERS,
+  rosterStatus,
   rosterStatuses,
   type RosterAnswer,
 } from "../../../lib/roster";
@@ -29,181 +36,450 @@ const id = Number(Astro.params.id);
 const leagueSeason = await getLeagueSeason(id);
 if (!leagueSeason) return new Response("League Season not found", { status: 404 });
 
+const today = utahTime(new Date()).slice(0, 10);
 let error = "";
 
 if (Astro.request.method === "POST") {
   const data = await Astro.request.formData();
+  const intent = text(data, "intent");
 
-  if (text(data, "intent") === "league-season") {
-    const fields = leagueSeasonFields(data);
-
-    if (!fields.name || !fields.leagueId) {
-      error = "Select a League and enter a name.";
+  if (intent === "answer") {
+    const playerId = count(data, "playerId") || count(data, "id");
+    await setRosterAnswer(id, playerId, oneOf(text(data, "answer") || text(data, "value"), ROSTER_ANSWERS));
+    return new Response(null, { status: 204 });
+  }
+  if (intent === "goalie") {
+    await setRosterGoalie(id, count(data, "playerId"), text(data, "goalie") === "yes");
+    return Astro.redirect(Astro.url.pathname);
+  }
+  if (intent === "settings") {
+    await updateLeagueSeason(id, {
+      leagueId: leagueSeason.leagueId,
+      name: leagueSeason.name,
+      startsOn: date(data, "startsOn"),
+      leagueFee: cents(data, "leagueFee"),
+      targetForwards: count(data, "targetForwards"),
+      targetDefense: count(data, "targetDefense"),
+      targetGoalies: count(data, "targetGoalies"),
+    });
+    return Astro.redirect(Astro.url.pathname);
+  }
+  if (intent === "lock") {
+    const fees = proposePlayerFees(leagueSeason.leagueFee, rosterStatuses(await listBoardPlayers(id)));
+    await lockFee(id, fees.fullTime, fees.partTime, today);
+    return Astro.redirect(Astro.url.pathname);
+  }
+  if (intent === "unlock") {
+    await unlockFee(id);
+    return Astro.redirect(Astro.url.pathname);
+  }
+  if (intent === "payment") {
+    const amount = cents(data, "amount");
+    const playerId = count(data, "playerId");
+    if (!amount || !playerId) {
+      error = "Enter an amount.";
     } else {
+      await addLedgerEntry({
+        entryDate: date(data, "entryDate") ?? today,
+        kind: "payment",
+        playerId,
+        payee: "",
+        leagueSeasonId: id,
+        amount,
+        method: text(data, "method"),
+        note: text(data, "note"),
+      });
+      return Astro.redirect(Astro.url.pathname);
+    }
+  }
+  if (intent === "new-season") {
+    const leagueId = count(data, "leagueId");
+    const league = (await listLeagues()).find((each) => each.id === leagueId);
+    const season = text(data, "season");
+    if (!league || !season) {
+      error = "Select a League and enter the season, for example Summer '27.";
+    } else {
+      const name = `${league.shortName} ${season}`;
       try {
-        await updateLeagueSeason(id, fields);
-        return Astro.redirect(Astro.url.pathname);
+        await createLeagueSeason({
+          leagueId,
+          name,
+          startsOn: date(data, "startsOn"),
+          leagueFee: cents(data, "leagueFee"),
+          targetForwards: count(data, "targetForwards"),
+          targetDefense: count(data, "targetDefense"),
+          targetGoalies: count(data, "targetGoalies"),
+        });
+        const created = (await listLeagueSeasons()).find((each) => each.name === name);
+        return Astro.redirect(`/manager/seasons/${created?.id ?? id}`);
       } catch {
-        error = `A League Season with the name "${fields.name}" already exists.`;
+        error = `The season "${name}" already exists.`;
       }
     }
-  } else {
-    const playerId = count(data, "playerId");
-
-    if (data.has("goalie")) {
-      await setRosterGoalie(id, playerId, text(data, "goalie") === "yes");
+  }
+  if (intent === "new-league") {
+    const name = text(data, "name");
+    const shortName = text(data, "shortName");
+    if (!name || !shortName) {
+      error = "Enter a League name and a short name.";
     } else {
-      await setRosterAnswer(id, playerId, oneOf(text(data, "answer"), ROSTER_ANSWERS));
+      try {
+        await createLeague(name, shortName);
+        return Astro.redirect(Astro.url.pathname);
+      } catch {
+        error = `A League with the name "${name}" or "${shortName}" already exists.`;
+      }
     }
-    return Astro.redirect(Astro.url.pathname);
   }
 }
 
-const [leagues, players] = await Promise.all([listLeagues(), listBoardPlayers(id)]);
+const [leagues, allSeasons, players, bank, entries, answers, locked] = await Promise.all([
+  listLeagues(),
+  listLeagueSeasons(),
+  listBoardPlayers(id),
+  listPlayers(),
+  listLedger(),
+  feeAnswers(),
+  lockedSeasons(),
+]);
 players.sort(byPriority);
+const lastSeasonOf = new Map(bank.map((player) => [player.id, player.lastLeagueSeason]));
 
-const columns: { answer: RosterAnswer | null; label: string }[] = [
-  { answer: null, label: "No answer" },
-  ...ROSTER_ANSWERS.map((answer) => ({ answer, label: LABELS[answer] })),
-];
-
+const label = (season: { name: string; leagueShortName: string }) => leagueSeasonLabel(season.name, season.leagueShortName);
+const title = label(leagueSeason);
+const isLocked = leagueSeason.fullTimeFee !== null;
 const statuses = rosterStatuses(players);
 const fullTimeCount = statuses.filter((status) => status === "full-time").length;
 const partTimeCount = statuses.filter((status) => status === "part-time").length;
-const fees = proposePlayerFees(leagueSeason.leagueFee, statuses);
+const proposed = proposePlayerFees(leagueSeason.leagueFee, statuses);
+const fees = isLocked ? { fullTime: leagueSeason.fullTimeFee!, partTime: leagueSeason.partTimeFee! } : proposed;
+const counted = fullTimeCount + partTimeCount / 2;
 
 const counts = positionCounts(players);
 const targets = [
-  { label: "Forwards", have: counts.forward, target: leagueSeason.targetForwards },
-  { label: "Defense", have: counts.defense, target: leagueSeason.targetDefense },
-  { label: "Goalies", have: counts.goalie, target: leagueSeason.targetGoalies },
+  { label: "F", have: counts.forward, target: leagueSeason.targetForwards },
+  { label: "D", have: counts.defense, target: leagueSeason.targetDefense },
+  { label: "G", have: counts.goalie, target: leagueSeason.targetGoalies },
 ];
 
-const message = chaseMessage(leagueSeason.name, players);
-const abbreviation = { forward: "F", defense: "D", goalie: "G" };
+const columns: { answer: RosterAnswer | "none"; label: string }[] = [
+  ...ROSTER_ANSWERS.map((answer) => ({ answer, label: LABELS[answer] })),
+  { answer: "none", label: "No answer" },
+];
+const message = chaseMessage(title, players);
+const POSITION_NAMES: Record<string, string> = { F: "Forward", D: "Defense", G: "Goalie" };
+const positionText = (positions: string | undefined, isGoalie: boolean) => {
+  if (isGoalie) return "Goalie";
+  const letters = positions ?? "";
+  return letters.length === 1 ? POSITION_NAMES[letters] : letters ? letters.split("").join(" / ") : "No position";
+};
+const badge = (player: (typeof players)[number]) =>
+  player.number != null ? String(player.number) : `${player.firstName[0] ?? ""}${player.lastName[0] ?? ""}`;
+
+// Payments: each Player with a Player Fee in this League Season. Only a locked fee gives a Player Fee.
+const lockedFees = playerFees(answers, locked);
+const thisSeason = balances(lockedFees, entries, id);
+const allSeasonsBalance = balances(lockedFees, entries);
+const paidThisSeason = new Map<number, number>();
+for (const entry of entries) {
+  if (entry.kind === "payment" && entry.leagueSeasonId === id && entry.playerId !== null) {
+    paidThisSeason.set(entry.playerId, (paidThisSeason.get(entry.playerId) ?? 0) + entry.amount);
+  }
+}
+const payers = players
+  .map((player) => {
+    const status = rosterStatus(player.answer, player.isGoalie);
+    const fee = lockedFees.find((each) => each.playerId === player.id && each.leagueSeasonId === id)?.amount ?? 0;
+    return { player, status, fee };
+  })
+  .filter(({ status }) => status === "full-time" || status === "part-time" || status === "goalie");
+
+const byLeague = leagues
+  .map((league) => ({ league, seasons: allSeasons.filter((season) => season.leagueId === league.id) }))
+  .filter((group) => group.seasons.length > 0);
+const STATUS_LABELS = { "full-time": "Full-time", "part-time": "Part-time", goalie: "Goalie", sub: "Sub" } as const;
 ---
 
-<Manager title={leagueSeason.name} label={`Roster Builder · ${leagueSeason.leagueShortName}`}>
+<Manager title={title} crumb="Seasons">
+  <p slot="band" class="muted">
+    {leagueLabel(leagueSeason.leagueShortName)}
+    {leagueSeason.startsOn && ` · Starts ${plainDate(`${leagueSeason.startsOn} 00:00`)}`}
+  </p>
+
   {error && <p class="error" role="alert">{error}</p>}
 
-  <section class="tiles" aria-label="Roster counts">
-    {
-      targets.map(({ label, have, target }) => (
-        <div class:list={["card", "tile", { short: have < target }]}>
-          {label}
-          <b>
-            {have} / {target}
-          </b>
-        </div>
-      ))
-    }
-    {
-      counts.unknown > 0 && (
-        <div class="card tile short">
-          No position set
-          <b>{counts.unknown}</b>
-        </div>
-      )
-    }
-    <div class="card tile">
-      Full-time · Part-time
-      <b>
-        {fullTimeCount} · {partTimeCount}
-      </b>
-    </div>
-    <div class="card tile">
-      Full-Time Fee at this count
-      <b>{leagueSeason.leagueFee ? dollars(fees.fullTime) : "—"}</b>
-    </div>
-    <div class="card tile">
-      Part-Time Fee at this count
-      <b>{leagueSeason.leagueFee ? dollars(fees.partTime) : "—"}</b>
-    </div>
-  </section>
-  {
-    leagueSeason.leagueFee > 0 && fullTimeCount < 12 && (
-      <p class="muted">The fee formula counts 12 full-time Players as a minimum.</p>
-    )
-  }
-
-  <section class="board" aria-label="Roster Answers">
-    {
-      columns.map((column) => {
-        const inColumn = players.filter((player) => player.answer === column.answer);
-        return (
-          <div class="column">
-            <header>
-              <h2>{column.label}</h2>
-              <span class="muted">{inColumn.length}</span>
-            </header>
-            {inColumn.map((player) => (
-              <form method="POST" class="card roster-card">
-                <input type="hidden" name="playerId" value={player.id} />
-                <div class="who">
-                  <b>
-                    {player.firstName} {player.lastName}
-                  </b>
-                  <span>
-                    {player.isGoalie ? "Goalie" : player.position ? abbreviation[player.position] : "?"}
-                    {player.priorityTier && ` · ${LABELS[player.priorityTier]}`}
-                  </span>
-                </div>
-                <div class="answers">
-                  {columns
-                    .filter((other) => other.answer !== column.answer)
-                    .map((other) => (
-                      <button name="answer" value={other.answer ?? "none"}>
-                        {other.label}
-                      </button>
-                    ))}
-                  {(player.answer === "full-time" || player.answer === "part-time") && (
-                    <button name="goalie" value={player.isGoalie ? "no" : "yes"}>
-                      {player.isGoalie ? "Not goalie" : "Goalie"}
-                    </button>
-                  )}
-                </div>
-              </form>
+  <div class="season-bar">
+    <select aria-label="Season" onchange="location.href = '/manager/seasons/' + this.value">
+      {
+        byLeague.map(({ league, seasons }) => (
+          <optgroup label={leagueLabel(league.shortName)}>
+            {seasons.map((season) => (
+              <option value={season.id} selected={season.id === id}>
+                {label(season)}
+                {season.startsOn && ` · ${season.startsOn > today ? "Starts" : "Started"} ${plainDate(`${season.startsOn} 00:00`).replace(/, \d{4}$/, "")}`}
+              </option>
             ))}
-          </div>
-        );
-      })
-    }
-  </section>
+          </optgroup>
+        ))
+      }
+    </select>
+    <button type="button" class="button" data-open="new-season" data-fill={JSON.stringify({ leagueId: String(leagueSeason.leagueId), leagueFee: String(leagueSeason.leagueFee / 100), targetForwards: String(leagueSeason.targetForwards), targetDefense: String(leagueSeason.targetDefense), targetGoalies: String(leagueSeason.targetGoalies) })}>New season</button>
+    <button type="button" class="ghost" data-open="new-league">New League</button>
+  </div>
 
-  <section class="card panel">
-    <h2>Chase message</h2>
-    {
-      message ? (
-        <>
-          <p class="muted">
-            The core Players with no answer. Paste this message into the BenchApp chat.
-          </p>
-          <textarea id="chase" rows="4" readonly set:text={message} />
-          <div>
-            <button type="button" id="copy-chase">
-              Copy
-            </button>
-          </div>
-        </>
-      ) : (
-        <p class="muted">Each core Player has answered.</p>
-      )
-    }
-  </section>
+  <div class="modal" id="new-season" hidden role="dialog" aria-modal="true" aria-labelledby="ns-title">
+    <form class="card modal-box" method="POST">
+      <div class="modal-head">
+        <h2 id="ns-title">New season</h2>
+        <button type="button" class="nclose" data-close="new-season" aria-label="Close">×</button>
+      </div>
+      <input type="hidden" name="intent" value="new-season" />
+      <div class="fields two">
+        <label
+          >League
+          <select name="leagueId">
+            {leagues.map((league) => <option value={league.id}>{leagueLabel(league.shortName)}</option>)}
+          </select>
+        </label>
+        <label>Season <input name="season" placeholder="Summer '27" required /></label>
+        <label>First game <input name="startsOn" type="date" /></label>
+      </div>
+      <p class="muted small">The fee and the Target Counts come from this season. You can change them now or later.</p>
+      <div class="fields">
+        <label>League Fee <input name="leagueFee" inputmode="decimal" size="7" /></label>
+        <label>Forwards <input name="targetForwards" inputmode="numeric" size="3" /></label>
+        <label>Defense <input name="targetDefense" inputmode="numeric" size="3" /></label>
+        <label>Goalies <input name="targetGoalies" inputmode="numeric" size="3" /></label>
+      </div>
+      <p class="muted small">Each Player in the Player Bank starts under "No answer" in the Roster Builder.</p>
+      <div class="actions">
+        <button type="submit" class="button">Create the season</button>
+        <button type="button" class="ghost" data-close="new-season">Cancel</button>
+      </div>
+    </form>
+  </div>
 
-  <details class="card panel">
-    <summary>League Season settings</summary>
-    <LeagueSeasonForm leagues={leagues} leagueSeason={leagueSeason} />
-  </details>
+  <div class="modal" id="new-league" hidden role="dialog" aria-modal="true" aria-labelledby="nlg-title">
+    <form class="card modal-box" method="POST">
+      <div class="modal-head">
+        <h2 id="nlg-title">New League</h2>
+        <button type="button" class="nclose" data-close="new-league" aria-label="Close">×</button>
+      </div>
+      <input type="hidden" name="intent" value="new-league" />
+      <div class="fields two">
+        <label>League name <input name="name" placeholder="Salt Lake Adult Hockey" required /></label>
+        <label>Short name <input name="shortName" placeholder="SLAH" maxlength="8" required /></label>
+      </div>
+      <div class="actions">
+        <button type="submit" class="button">Create the League</button>
+        <button type="button" class="ghost" data-close="new-league">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal" id="add-payment" hidden role="dialog" aria-modal="true" aria-labelledby="pay-title">
+    <form class="card modal-box" method="POST">
+      <div class="modal-head">
+        <h2 id="pay-title">Payment</h2>
+        <button type="button" class="nclose" data-close="add-payment" aria-label="Close">×</button>
+      </div>
+      <input type="hidden" name="intent" value="payment" />
+      <input type="hidden" name="playerId" />
+      <div class="fields two">
+        <label>Player <input name="playerName" readonly /></label>
+        <label>Amount <input name="amount" inputmode="decimal" required /></label>
+        <label>Date <input name="entryDate" type="date" value={today} /></label>
+        <label
+          >Method
+          <select name="method">
+            {PAYMENT_METHODS.map((method) => <option>{method}</option>)}
+          </select>
+        </label>
+      </div>
+      <label>Note <input name="note" placeholder="Optional" /></label>
+      <p class="muted small">The amount fills in with what the Player owes for this season. The payment goes into the team ledger.</p>
+      <div class="actions">
+        <button type="submit" class="button">Save the payment</button>
+        <button type="button" class="ghost" data-close="add-payment">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="stack">
+    <section class:list={["card", "settings", { locked: isLocked }]}>
+      <div class="sec-head">
+        <h2>Season settings</h2>
+        <span class:list={["tag", { win: isLocked }]}>{isLocked ? `Fee locked ${leagueSeason.feeLockedOn ?? ""}` : "Fee not locked"}</span>
+      </div>
+      <form method="POST" class="fields">
+        <input type="hidden" name="intent" value="settings" />
+        <label>League Fee <input name="leagueFee" value={leagueSeason.leagueFee / 100} inputmode="decimal" size="7" disabled={isLocked} /></label>
+        <label>Target forwards <input name="targetForwards" value={leagueSeason.targetForwards} inputmode="numeric" size="3" /></label>
+        <label>Target defense <input name="targetDefense" value={leagueSeason.targetDefense} inputmode="numeric" size="3" /></label>
+        <label>Target goalies <input name="targetGoalies" value={leagueSeason.targetGoalies} inputmode="numeric" size="3" /></label>
+        <label>First game <input name="startsOn" type="date" value={leagueSeason.startsOn ?? ""} /></label>
+        {isLocked && <input type="hidden" name="leagueFee" value={leagueSeason.leagueFee / 100} />}
+        <button class="ghost">Save the settings</button>
+      </form>
+      <div class="fee-row">
+        <div><span class="label">Full-time fee</span><b>{leagueSeason.leagueFee ? dollars(fees.fullTime) : "–"}</b></div>
+        <div><span class="label">Part-time fee</span><b>{leagueSeason.leagueFee ? dollars(fees.partTime) : "–"}</b></div>
+        <div><span class="label">Goalie</span><b>{dollars(0)}</b></div>
+        <div>
+          <span class="label">Counted Players</span><b>{fullTimeCount} + {partTimeCount}/2</b>
+          {counted < MIN_FULL_TIME_COUNT && <small class="muted">The fee uses the minimum of {MIN_FULL_TIME_COUNT}.</small>}
+        </div>
+        <form method="POST">
+          {
+            isLocked ? (
+              <button class="ghost" name="intent" value="unlock">
+                Unlock the fee
+              </button>
+            ) : (
+              <button class="button" name="intent" value="lock" disabled={!leagueSeason.leagueFee}>
+                Lock the fee
+              </button>
+            )
+          }
+        </form>
+      </div>
+      <p class="muted small">
+        Full-time fee = League Fee ÷ (full-time count + half of the part-time count), with a minimum count of {MIN_FULL_TIME_COUNT}. Part-time is
+        half. Each fee rounds up to the next cent. Until you lock it, the fee changes when a Player's answer changes. "Lock the fee" makes each
+        Player Fee final for this League Season and adds it to the Player's Balance. A later surplus goes to the Team Fund.
+      </p>
+    </section>
+
+    <section>
+      <div class="sec-head">
+        <h2>Roster Builder</h2>
+        <span class="muted">
+          {targets.map((each) => `${each.label} ${each.have}/${each.target}`).join(" · ")}
+          {counts.unknown > 0 && ` · ${counts.unknown} with no position`}
+        </span>
+      </div>
+      <div class="board">
+        {
+          columns.map((column) => {
+            const list = players.filter((player) => (player.answer ?? "none") === column.answer);
+            return (
+              <div class="col card" data-drop={column.answer}>
+                <div class="col-head">
+                  <b>{column.label}</b>
+                  <span class="count">{list.length}</span>
+                </div>
+                <ul>
+                  {list.map((player) => (
+                    <li class="pcard" draggable="true" data-id={player.id} data-pos={player.isGoalie ? "G" : (player.positions ?? "")[0]}>
+                      <span class="av" aria-hidden="true">
+                        {badge(player)}
+                      </span>
+                      <span>
+                        <b>
+                          {player.firstName} {player.lastName}
+                        </b>
+                        <small>
+                          {positionText(player.positions, player.isGoalie)}
+                          {player.priorityTier && ` · ${LABELS[player.priorityTier]}`}
+                        </small>
+                      </span>
+                      <select class="pc-move" aria-label={`Answer of ${player.firstName} ${player.lastName}`} data-field="answer" data-id={player.id}>
+                        {columns.map((other) => (
+                          <option value={other.answer === "none" ? "" : other.answer} selected={other.answer === column.answer}>
+                            {other.label}
+                          </option>
+                        ))}
+                      </select>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })
+        }
+      </div>
+      {
+        message ? (
+          <div class="card chase">
+            <div class="col-head">
+              <b>Message for BenchApp</b>
+              <button type="button" class="ghost small" data-copy="chase">
+                Copy
+              </button>
+            </div>
+            <p id="chase">{message}</p>
+          </div>
+        ) : (
+          <p class="muted small">Each core Player has answered.</p>
+        )
+      }
+    </section>
+
+    <section>
+      <div class="sec-head">
+        <h2>Payments</h2>
+        <span class="muted">{isLocked ? `${payers.length} Players on the Roster` : "Lock the fee to give each Player a Player Fee."}</span>
+      </div>
+      {
+        payers.length > 0 && (
+          <div class="card table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Player</th>
+                  <th class="n wide-only">Paid of fee</th>
+                  <th class="n sorted">This season</th>
+                  <th class="n wide-only">All seasons</th>
+                  <th class="wide-only">Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {payers.map(({ player, status, fee }) => {
+                  const owes = thisSeason.get(player.id) ?? 0;
+                  const all = allSeasonsBalance.get(player.id) ?? 0;
+                  const paid = paidThisSeason.get(player.id) ?? 0;
+                  const state = owes <= 0 ? "Paid" : paid > 0 ? "Part paid" : "Owes";
+                  return (
+                    <tr>
+                      <td class="name">
+                        {player.firstName} {player.lastName}
+                        <small>{status ? STATUS_LABELS[status] : ""}</small>
+                      </td>
+                      <td class="n wide-only nowrap">
+                        {dollars(paid)} <span class="muted">of {dollars(fee)}</span>
+                      </td>
+                      <td class="n sorted">{dollars(Math.max(owes, 0))}</td>
+                      <td class:list={["n", "wide-only", "bal", all > 0 ? "owes" : "zero"]}>
+                        {all === 0 ? dollars(0) : <a href={`/manager/ledger?player=${player.id}`}>{dollars(all)}</a>}
+                      </td>
+                      <td class="wide-only">
+                        <span class:list={["tag", { win: state === "Paid", loss: state === "Owes" }]}>{state}</span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          class="ghost small"
+                          data-open="add-payment"
+                          data-fill={JSON.stringify({
+                            playerId: String(player.id),
+                            playerName: `${player.firstName} ${player.lastName}`,
+                            amount: owes > 0 ? (owes / 100).toFixed(2) : "",
+                          })}
+                          aria-label={`Add a payment from ${player.firstName} ${player.lastName}`}
+                        >
+                          <span class="pay-long">+ Payment</span>
+                          <span class="pay-short">Pay</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )
+      }
+    </section>
+  </div>
 </Manager>
-
-<script>
-  const button = document.getElementById("copy-chase");
-  const chase = document.getElementById("chase") as HTMLTextAreaElement | null;
-
-  button?.addEventListener("click", async () => {
-    if (!chase) return;
-    await navigator.clipboard.writeText(chase.value);
-    button.textContent = "Copied";
-  });
-</script>

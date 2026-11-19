@@ -1,10 +1,13 @@
 ---
+// The Player Bank: each Player in a Priority Tier, in the Manager's order, with the positions, the number, and the Balance.
 import Manager from "../../layouts/Manager.astro";
 import { syncCalendar } from "../../lib/calendar-sync";
 import { createPlayer, deletePlayer, listPlayers, updatePlayer } from "../../lib/db";
-import { playerFields } from "../../lib/form-fields";
-import { count, text } from "../../lib/forms";
-import { byPriority, LABELS, POSITIONS, PRIORITY_TIERS } from "../../lib/roster";
+import { count, dollars, text } from "../../lib/forms";
+import { leagueSeasonLabel } from "../../lib/game-format";
+import { balances, balanceTotals, playerFees } from "../../lib/ledger";
+import { feeAnswers, listLedger, lockedSeasons, orderTier, setPlayerNumber, setPlayerPositions, setPlayerTier } from "../../lib/manager-db";
+import { byPriority, LABELS, oneOf, PRIORITY_TIERS, type PriorityTier } from "../../lib/roster";
 
 export const prerender = false;
 
@@ -13,147 +16,239 @@ let notice = "";
 
 if (Astro.request.method === "POST") {
   const data = await Astro.request.formData();
+  const intent = text(data, "intent");
   const id = count(data, "id");
-  const fields = playerFields(data);
+  const value = text(data, "value");
 
-  if (text(data, "action") === "sync-calendar") {
+  if (intent === "positions") {
+    await setPlayerPositions(id, text(data, "positions"));
+    return new Response(null, { status: 204 });
+  }
+  if (intent === "number") {
+    const number = Number.parseInt(value, 10);
+    await setPlayerNumber(id, Number.isFinite(number) && number >= 0 && number <= 99 ? number : null);
+    return new Response(null, { status: 204 });
+  }
+  if (intent === "tier") {
+    await setPlayerTier(id, oneOf(value, PRIORITY_TIERS));
+    return new Response(null, { status: 204 });
+  }
+  if (intent === "order") {
+    await orderTier(text(data, "ids").split(",").map(Number).filter(Boolean));
+    return new Response(null, { status: 204 });
+  }
+  if (intent === "sync-calendar") {
     try {
       const result = await syncCalendar();
       notice = `Calendar Feed read: ${result.added} Games added, ${result.changed} changed, ${result.removed} removed.`;
     } catch (failure) {
       error = `The Calendar Feed did not answer: ${failure instanceof Error ? failure.message : failure}`;
     }
-  } else if (text(data, "action") === "delete") {
-    if (await deletePlayer(id)) {
-      return Astro.redirect("/manager/players");
-    }
-    error = `${fields.firstName} ${fields.lastName} has Games, goals, or penalties, so the stats need this Player. Edit the Player in place of a delete.`;
-  } else if (!fields.firstName || !fields.lastName) {
-    error = "Enter a first name and a last name.";
-  } else {
-    try {
-      await (id ? updatePlayer(id, fields) : createPlayer(fields));
-      return Astro.redirect("/manager/players");
-    } catch {
-      error = `The Player Bank already has ${fields.firstName} ${fields.lastName}.`;
+  } else if (intent === "delete") {
+    if (await deletePlayer(id)) return Astro.redirect("/manager/players");
+    error = "This Player has Games, goals, or penalties, so the stats need the Player. Change the Player in place of a delete.";
+  } else if (intent === "save") {
+    const firstName = text(data, "firstName");
+    const lastName = text(data, "lastName");
+    const tier = oneOf(text(data, "priorityTier"), PRIORITY_TIERS);
+    if (!firstName || !lastName) {
+      error = "Enter a first name and a last name.";
+    } else {
+      const existing = id ? (await listPlayers()).find((player) => player.id === id) : undefined;
+      const fields = {
+        firstName,
+        lastName,
+        position: existing?.position ?? null,
+        priorityTier: tier,
+        priorityOrder: existing?.priorityTier === tier ? existing.priorityOrder : 0,
+        note: text(data, "note"),
+      };
+      try {
+        if (id) await updatePlayer(id, fields);
+        else await createPlayer(fields);
+        const saved = (await listPlayers()).find((player) => player.firstName === firstName && player.lastName === lastName);
+        if (saved) {
+          await setPlayerPositions(saved.id, text(data, "positions"));
+          const number = Number.parseInt(text(data, "number"), 10);
+          await setPlayerNumber(saved.id, Number.isFinite(number) && number >= 0 && number <= 99 ? number : null);
+          if (!existing || existing.priorityTier !== tier) await setPlayerTier(saved.id, tier);
+        }
+        return Astro.redirect("/manager/players");
+      } catch {
+        error = `The Player Bank already has ${firstName} ${lastName}.`;
+      }
     }
   }
 }
 
-const players = (await listPlayers()).sort(byPriority);
-const editing = players.find((player) => player.id === Number(Astro.url.searchParams.get("edit")));
+const [players, entries, answers, seasons] = await Promise.all([listPlayers(), listLedger(), feeAnswers(), lockedSeasons()]);
+players.sort(byPriority);
+const balance = balances(playerFees(answers, seasons), entries);
+const totals = balanceTotals(balance);
+
+const groups: { tier: PriorityTier | null; title: string }[] = [
+  ...PRIORITY_TIERS.map((tier) => ({ tier, title: LABELS[tier] })),
+  { tier: null, title: "No tier" },
+];
+const seasonName = (name: string | null) => (name ? leagueSeasonLabel(name, name.split(" ")[0]) : "–");
+const badge = (player: (typeof players)[number]) =>
+  player.number !== null ? String(player.number) : `${player.firstName[0] ?? ""}${player.lastName[0] ?? ""}`;
+const fill = (player: (typeof players)[number]) =>
+  JSON.stringify({
+    id: String(player.id),
+    firstName: player.firstName,
+    lastName: player.lastName,
+    positions: player.positions,
+    priorityTier: player.priorityTier ?? "",
+    number: player.number === null ? "" : String(player.number),
+    note: player.note,
+  });
 ---
 
-<Manager title="Player Bank">
-  <p class="muted">
-    {players.length} Players. Only Managers see the Priority Tier, the order, and the note.
-  </p>
+<Manager title="Players">
+  <button slot="actions" type="button" class="button" data-open="player-form" data-fill='{"priorityTier":"core"}'>Add a Player</button>
+
   {error && <p class="error" role="alert">{error}</p>}
   {notice && <p class="card panel" role="status">{notice}</p>}
-  <form method="POST">
-    <input type="hidden" name="action" value="sync-calendar" />
-    <button>Read the Calendar Feed now</button>
-    <span class="muted">The site reads it each hour. Use this after a change in BenchApp.</span>
-  </form>
 
-  <section class="card panel">
-    <h2>{editing ? `Edit ${editing.firstName} ${editing.lastName}` : "Add a Player"}</h2>
-    <form method="POST" class="fields">
-      {editing && <input type="hidden" name="id" value={editing.id} />}
-      <label>
-        First name
-        <input name="firstName" required value={editing?.firstName} />
-      </label>
-      <label>
-        Last name
-        <input name="lastName" required value={editing?.lastName} />
-      </label>
-      <label>
-        Position
-        <select name="position">
-          <option value="">Not set</option>
-          {
-            POSITIONS.map((position) => (
-              <option value={position} selected={position === editing?.position}>
-                {LABELS[position]}
-              </option>
-            ))
-          }
-        </select>
-      </label>
-      <label>
-        Priority Tier
-        <select name="priorityTier">
-          <option value="">Not set</option>
-          {
-            PRIORITY_TIERS.map((tier) => (
-              <option value={tier} selected={tier === editing?.priorityTier}>
-                {LABELS[tier]}
-              </option>
-            ))
-          }
-        </select>
-      </label>
-      <label>
-        Order in tier
-        <input type="number" name="priorityOrder" min="0" value={editing?.priorityOrder ?? 0} />
-      </label>
-      <label>
-        Note
-        <input name="note" size="30" value={editing?.note} />
-      </label>
-      <button class="primary">{editing ? "Save" : "Add Player"}</button>
-      {editing && <a href="/manager/players">Cancel</a>}
-    </form>
-    {
-      editing && (
-        <form
-          method="POST"
-          class="fields"
-          onsubmit={`return confirm(${JSON.stringify(`Delete ${editing.firstName} ${editing.lastName} from the Player Bank?`)})`}
-        >
-          <input type="hidden" name="action" value="delete" />
-          <input type="hidden" name="id" value={editing.id} />
-          <input type="hidden" name="firstName" value={editing.firstName} />
-          <input type="hidden" name="lastName" value={editing.lastName} />
-          <button>Delete Player</button>
-        </form>
-      )
-    }
-  </section>
-
-  <div class="card table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Player</th>
-          <th>Position</th>
-          <th>Priority Tier</th>
-          <th>Order</th>
-          <th>Last League Season</th>
-          <th>Note</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {
-          players.map((player) => (
-            <tr>
-              <td>
-                {player.firstName} {player.lastName}
-              </td>
-              <td>{player.position ? LABELS[player.position] : "—"}</td>
-              <td>{player.priorityTier ? LABELS[player.priorityTier] : "—"}</td>
-              <td>{player.priorityOrder || "—"}</td>
-              <td>{player.lastLeagueSeason ?? "—"}</td>
-              <td>{player.note}</td>
-              <td>
-                <a href={`/manager/players?edit=${player.id}`}>Edit</a>
-              </td>
-            </tr>
-          ))
-        }
-      </tbody>
-    </table>
+  <div class="card strip team money" style="--n:3">
+    <span class="title">Balances, all seasons<br /><a class="small" href="/manager/ledger">Open the team ledger</a></span>
+    <div class="key"><span class="label">Owed to the team</span><b>{dollars(totals.owed)}</b></div>
+    <div><span class="label">Players who owe</span><b>{totals.owing}</b></div>
+    <div>
+      <span class="label">Players paid ahead <small>Credit for later fees</small></span><b>{dollars(totals.credit)}</b>
+    </div>
   </div>
+
+  <div class="modal" id="player-form" hidden role="dialog" aria-modal="true" aria-labelledby="pf-title">
+    <form class="card modal-box" method="POST">
+      <div class="modal-head">
+        <h2 id="pf-title">Player</h2>
+        <button type="button" class="nclose" data-close="player-form" aria-label="Close">×</button>
+      </div>
+      <input type="hidden" name="id" />
+      <div class="fields two">
+        <label>First name <input name="firstName" required /></label>
+        <label>Last name <input name="lastName" required /></label>
+        <label>Positions <input name="positions" placeholder="F, D, or G. FD = forward, then defense." maxlength="3" /></label>
+        <label>Number <input name="number" inputmode="numeric" maxlength="2" /></label>
+        <label
+          >Tier
+          <select name="priorityTier">
+            {PRIORITY_TIERS.map((tier) => <option value={tier}>{LABELS[tier]}</option>)}
+            <option value="">No tier</option>
+          </select>
+        </label>
+      </div>
+      <label>Manager note <textarea name="note" rows="2"></textarea></label>
+      <div class="actions">
+        <button type="submit" class="button" name="intent" value="save">Save the Player</button>
+        <button type="button" class="ghost" data-close="player-form">Cancel</button>
+        <button type="submit" class="ghost tx-delete" name="intent" value="delete" data-when-edit formnovalidate>Delete the Player</button>
+      </div>
+    </form>
+  </div>
+
+  {
+    groups.map(({ tier, title }) => {
+      const list = players.filter((player) => player.priorityTier === tier);
+      if (list.length === 0) return null;
+      return (
+        <section>
+          <div class="sec-head">
+            <h2>
+              {title} <small>({list.length})</small>
+            </h2>
+          </div>
+          <div class="card table-wrap">
+            <table class="bank">
+              <thead>
+                <tr>
+                  <th class="grip wide-only" />
+                  <th class="n wide-only" />
+                  <th>Player</th>
+                  <th class="n">Positions</th>
+                  <th class="n wide-only">#</th>
+                  <th class="wide-only">Last season</th>
+                  <th class="n">Balance</th>
+                  <th class="wide-only">Tier</th>
+                </tr>
+              </thead>
+              <tbody data-order>
+                {list.map((player, index) => {
+                  const owes = balance.get(player.id) ?? 0;
+                  return (
+                    <tr draggable={tier ? "true" : "false"} data-id={player.id}>
+                      <td class="grip wide-only" aria-label="Drag to change the order">
+                        {tier ? "⋮⋮" : ""}
+                      </td>
+                      <td class="rank wide-only">{tier ? index + 1 : ""}</td>
+                      <td class="name">
+                        <span class="who">
+                          <span class="av" aria-hidden="true">
+                            {badge(player)}
+                          </span>
+                          <button type="button" class="link" data-open="player-form" data-fill={fill(player)}>
+                            {player.firstName} {player.lastName}
+                          </button>
+                        </span>
+                        {player.note && (
+                          <small>
+                            Note: <i>{player.note}</i>
+                          </small>
+                        )}
+                      </td>
+                      <td class="n">
+                        <span class="pos-tg" role="group" aria-label="Positions" data-player={player.id} data-main={player.positions[0] ?? ""}>
+                          {(["F", "D", "G"] as const).map((letter) => (
+                            <button type="button" aria-pressed={player.positions.includes(letter) ? "true" : "false"} title={{ F: "Forward", D: "Defense", G: "Goalie" }[letter]}>
+                              {letter}
+                            </button>
+                          ))}
+                        </span>
+                      </td>
+                      <td class="n wide-only">
+                        <input
+                          class="cell no-in"
+                          inputmode="numeric"
+                          maxlength="2"
+                          value={player.number ?? ""}
+                          placeholder="–"
+                          aria-label={`Number of ${player.firstName} ${player.lastName}`}
+                          data-field="number"
+                          data-id={player.id}
+                        />
+                      </td>
+                      <td class="muted wide-only">{seasonName(player.lastLeagueSeason)}</td>
+                      <td class:list={["n", "bal", owes > 0 ? "owes" : owes < 0 ? "credit" : "zero"]}>
+                        {owes === 0 ? dollars(0) : <a href={`/manager/ledger?player=${player.id}`}>{dollars(owes)}</a>}
+                      </td>
+                      <td class="wide-only">
+                        <select aria-label={`Tier of ${player.firstName} ${player.lastName}`} data-field="tier" data-id={player.id}>
+                          {PRIORITY_TIERS.map((each) => (
+                            <option value={each} selected={each === tier}>
+                              {LABELS[each]}
+                            </option>
+                          ))}
+                          <option value="" selected={tier === null}>
+                            No tier
+                          </option>
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      );
+    })
+  }
+
+  <form method="POST" class="sync">
+    <input type="hidden" name="intent" value="sync-calendar" />
+    <button class="ghost small">Read the Calendar Feed now</button>
+    <span class="muted small">The site reads the BenchApp Calendar Feed each hour. Use this after a change in BenchApp.</span>
+  </form>
 </Manager>

@@ -1,73 +1,59 @@
 ---
-import LeagueSeasonForm from "../../../components/LeagueSeasonForm.astro";
+// Seasons opens the next League Season: the first one that has not started, or else the newest.
 import Manager from "../../../layouts/Manager.astro";
 import { createLeagueSeason, listLeagues, listLeagueSeasons } from "../../../lib/db";
-import { leagueSeasonFields } from "../../../lib/form-fields";
-import { dollars } from "../../../lib/forms";
+import { cents, count, date, text } from "../../../lib/forms";
+import { leagueLabel, utahTime } from "../../../lib/game-format";
 
 export const prerender = false;
 
 let error = "";
-
 if (Astro.request.method === "POST") {
-  const fields = leagueSeasonFields(await Astro.request.formData());
-
-  if (!fields.name || !fields.leagueId) {
-    error = "Select a League and enter a name.";
+  const data = await Astro.request.formData();
+  const league = (await listLeagues()).find((each) => each.id === count(data, "leagueId"));
+  const season = text(data, "season");
+  if (!league || !season) {
+    error = "Select a League and enter the season, for example Summer '27.";
   } else {
     try {
-      await createLeagueSeason(fields);
+      await createLeagueSeason({
+        leagueId: league.id,
+        name: `${league.shortName} ${season}`,
+        startsOn: date(data, "startsOn"),
+        leagueFee: cents(data, "leagueFee"),
+        targetForwards: 0,
+        targetDefense: 0,
+        targetGoalies: 0,
+      });
       return Astro.redirect("/manager/seasons");
     } catch {
-      error = `A League Season with the name "${fields.name}" already exists.`;
+      error = "That season already exists.";
     }
   }
 }
 
-const [leagues, leagueSeasons] = await Promise.all([listLeagues(), listLeagueSeasons()]);
+const today = utahTime(new Date()).slice(0, 10);
+const seasons = await listLeagueSeasons();
+const next =
+  [...seasons].filter((season) => season.startsOn && season.startsOn >= today).sort((a, b) => a.startsOn!.localeCompare(b.startsOn!))[0] ??
+  seasons[0];
+if (next && !error) return Astro.redirect(`/manager/seasons/${next.id}`);
+const leagues = await listLeagues();
 ---
 
-<Manager title="League Seasons">
+<Manager title="Seasons">
   {error && <p class="error" role="alert">{error}</p>}
-
-  <section class="card panel">
-    <h2>Add a League Season</h2>
-    <LeagueSeasonForm leagues={leagues} />
-  </section>
-
-  {
-    leagueSeasons.length === 0 ? (
-      <p class="muted">No League Seasons yet.</p>
-    ) : (
-      <div class="card table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>League Season</th>
-              <th>League</th>
-              <th>Start</th>
-              <th>League Fee</th>
-              <th>Target (F / D / G)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {leagueSeasons.map((leagueSeason) => (
-              <tr>
-                <td>
-                  <a href={`/manager/seasons/${leagueSeason.id}`}>{leagueSeason.name}</a>
-                </td>
-                <td>{leagueSeason.leagueShortName}</td>
-                <td>{leagueSeason.startsOn ?? "—"}</td>
-                <td>{dollars(leagueSeason.leagueFee)}</td>
-                <td>
-                  {leagueSeason.targetForwards} / {leagueSeason.targetDefense} /{" "}
-                  {leagueSeason.targetGoalies}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )
-  }
+  <form class="card add-form" method="POST">
+    <h2>Create the first season</h2>
+    <div class="fields">
+      <label
+        >League
+        <select name="leagueId">{leagues.map((league) => <option value={league.id}>{leagueLabel(league.shortName)}</option>)}</select>
+      </label>
+      <label>Season <input name="season" placeholder="Winter '27" required /></label>
+      <label>First game <input name="startsOn" type="date" /></label>
+      <label>League Fee <input name="leagueFee" inputmode="decimal" size="7" /></label>
+    </div>
+    <div class="actions"><button class="button">Create the season</button></div>
+  </form>
 </Manager>

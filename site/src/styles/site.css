@@ -7199,3 +7199,71 @@ th a {
   cursor: default;
   pointer-events: none;
 }
+
+/* Manager pages: a name that opens a form looks like a link. */
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.link:hover {
+  text-decoration: underline;
+}
+
+.error {
+  padding: 10px 14px;
+  border-left: 4px solid #d9534f;
+  background: color-mix(in srgb, #d9534f 14%, transparent);
+}
+
+form.sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.bank td.name small {
+  display: block;
+  margin-top: 2px;
+}
+
+/* Roster Builder: each card has a list to move it, for a phone, where drag does not work. */
+.pcard {
+  flex-wrap: wrap;
+}
+
+.board .pcard select.pc-move {
+  all: unset;
+  box-sizing: border-box;
+  flex-basis: 100%;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--rule);
+  font: 600 12px/1.2 var(--body);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+@media (max-width: 560px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pcard .pc-move {
+    display: none;
+  }
+}
+
+.settings form.fields {
+  align-items: end;
+}

@@ -1,0 +1,148 @@
+// Reads and writes of the Manager pages: the inline Player changes, the Fee Lock, the team ledger, and the Jerseys.
+import { env } from "cloudflare:workers";
+import { all, run } from "./db";
+import type { FeeAnswer, LedgerEntry, LedgerKind, LockedSeason } from "./ledger";
+import type { PriorityTier } from "./roster";
+
+const LETTER_POSITIONS = { F: "forward", D: "defense", G: "goalie" } as const;
+
+/** Sets the positions of a Player. The first letter is the main position. */
+export function setPlayerPositions(id: number, positions: string): Promise<void> {
+  const letters = [...new Set(positions.toUpperCase().replace(/[^FDG]/g, ""))].join("");
+  const main = letters ? LETTER_POSITIONS[letters[0] as keyof typeof LETTER_POSITIONS] : null;
+  return run("UPDATE players SET positions = ?, position = ? WHERE id = ?", letters, main, id);
+}
+
+export function setPlayerNumber(id: number, number: number | null): Promise<void> {
+  return run("UPDATE players SET number = ? WHERE id = ?", number, id);
+}
+
+/** Moves a Player to the end of a Priority Tier. */
+export function setPlayerTier(id: number, tier: PriorityTier | null): Promise<void> {
+  return run(
+    `UPDATE players SET priority_tier = ?1,
+       priority_order = (SELECT COALESCE(MAX(priority_order), 0) + 1 FROM players WHERE priority_tier IS ?1)
+     WHERE id = ?2`,
+    tier,
+    id,
+  );
+}
+
+/** Sets the order of the Players in one Priority Tier, from the list of ids in the new order. */
+export async function orderTier(ids: number[]): Promise<void> {
+  if (ids.length === 0) return;
+  await env.DB.batch(ids.map((id, index) => env.DB.prepare("UPDATE players SET priority_order = ? WHERE id = ?").bind(index + 1, id)));
+}
+
+export function lockFee(seasonId: number, fullTime: number, partTime: number, today: string): Promise<void> {
+  return run(
+    "UPDATE league_seasons SET full_time_fee = ?, part_time_fee = ?, fee_locked_on = ? WHERE id = ?",
+    fullTime,
+    partTime,
+    today,
+    seasonId,
+  );
+}
+
+export function unlockFee(seasonId: number): Promise<void> {
+  return run("UPDATE league_seasons SET full_time_fee = NULL, part_time_fee = NULL, fee_locked_on = NULL WHERE id = ?", seasonId);
+}
+
+export async function lockedSeasons(): Promise<LockedSeason[]> {
+  const rows = await all<{ id: number; fullTime: number; partTime: number }>(
+    "SELECT id, full_time_fee AS fullTime, part_time_fee AS partTime FROM league_seasons WHERE full_time_fee IS NOT NULL",
+  );
+  return rows.map((row) => ({ id: row.id, fees: { fullTime: row.fullTime, partTime: row.partTime } }));
+}
+
+/** The Roster Answers of the League Seasons with a locked fee. */
+export async function feeAnswers(): Promise<FeeAnswer[]> {
+  const rows = await all<Omit<FeeAnswer, "isGoalie"> & { isGoalie: number }>(
+    `SELECT player_id AS playerId, league_season_id AS leagueSeasonId, answer, is_goalie AS isGoalie
+     FROM roster_answers JOIN league_seasons ON league_seasons.id = league_season_id
+     WHERE full_time_fee IS NOT NULL`,
+  );
+  return rows.map((row) => ({ ...row, isGoalie: row.isGoalie === 1 }));
+}
+
+const LEDGER_COLUMNS = `id, entry_date AS entryDate, kind, player_id AS playerId, payee,
+  league_season_id AS leagueSeasonId, amount, method, note`;
+
+export function listLedger(): Promise<LedgerEntry[]> {
+  return all(`SELECT ${LEDGER_COLUMNS} FROM ledger_entries ORDER BY entry_date DESC, id DESC`);
+}
+
+export type LedgerFields = Omit<LedgerEntry, "id">;
+
+export function addLedgerEntry(fields: LedgerFields): Promise<void> {
+  return run(
+    `INSERT INTO ledger_entries (entry_date, kind, player_id, payee, league_season_id, amount, method, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    fields.entryDate,
+    fields.kind,
+    fields.playerId,
+    fields.payee,
+    fields.leagueSeasonId,
+    fields.amount,
+    fields.method,
+    fields.note,
+  );
+}
+
+export function updateLedgerEntry(id: number, fields: LedgerFields): Promise<void> {
+  return run(
+    `UPDATE ledger_entries SET entry_date = ?, kind = ?, player_id = ?, payee = ?, league_season_id = ?,
+       amount = ?, method = ?, note = ? WHERE id = ?`,
+    fields.entryDate,
+    fields.kind,
+    fields.playerId,
+    fields.payee,
+    fields.leagueSeasonId,
+    fields.amount,
+    fields.method,
+    fields.note,
+    id,
+  );
+}
+
+export function deleteLedgerEntry(id: number): Promise<void> {
+  return run("DELETE FROM ledger_entries WHERE id = ?", id);
+}
+
+export const KITS = ["home", "away", "third"] as const;
+export type Kit = (typeof KITS)[number];
+export const KIT_LABELS: Record<Kit, string> = { home: "Home", away: "Away", third: "Heritage" };
+export const JERSEY_STATUSES = ["paid", "owes", "loan"] as const;
+export type JerseyStatus = (typeof JERSEY_STATUSES)[number];
+export const JERSEY_STATUS_LABELS: Record<JerseyStatus, string> = { paid: "Owns · paid", owes: "Owns · owes", loan: "On loan" };
+export const JERSEY_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "Goalie"] as const;
+
+export interface Jersey {
+  playerId: number;
+  kit: Kit;
+  number: number | null;
+  size: string;
+  status: JerseyStatus;
+}
+
+export function listJerseys(): Promise<Jersey[]> {
+  return all("SELECT player_id AS playerId, kit, number, size, status FROM jerseys");
+}
+
+export function saveJersey(jersey: Jersey): Promise<void> {
+  return run(
+    `INSERT INTO jerseys (player_id, kit, number, size, status) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (player_id, kit) DO UPDATE SET number = excluded.number, size = excluded.size, status = excluded.status`,
+    jersey.playerId,
+    jersey.kit,
+    jersey.number,
+    jersey.size,
+    jersey.status,
+  );
+}
+
+export function deleteJersey(playerId: number, kit: Kit): Promise<void> {
+  return run("DELETE FROM jerseys WHERE player_id = ? AND kit = ?", playerId, kit);
+}
+
+export type { LedgerKind };

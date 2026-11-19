@@ -32,6 +32,9 @@ export interface BoardPlayer {
   answer: RosterAnswer | null;
   /** The Player is a goalie in this League Season. A Manager sets it. */
   isGoalie: boolean;
+  number?: number | null;
+  /** The positions that the Player can play, as letters: "F", "FD". */
+  positions?: string;
 }
 
 type Prioritized = Pick<BoardPlayer, "firstName" | "lastName" | "priorityTier" | "priorityOrder">;

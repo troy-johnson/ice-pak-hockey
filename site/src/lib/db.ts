@@ -17,6 +17,10 @@ export interface LeagueSeason {
   targetForwards: number;
   targetDefense: number;
   targetGoalies: number;
+  /** The locked Player Fees, or null before the Fee Lock. */
+  fullTimeFee: number | null;
+  partTimeFee: number | null;
+  feeLockedOn: string | null;
 }
 
 export interface BankPlayer {
@@ -27,6 +31,9 @@ export interface BankPlayer {
   priorityTier: PriorityTier | null;
   priorityOrder: number;
   note: string;
+  number: number | null;
+  /** The positions that the Player can play, as letters: "F", "FD". */
+  positions: string;
   /** The newest League Season where the Player was on the Roster. */
   lastLeagueSeason: string | null;
 }
@@ -36,24 +43,25 @@ export type PlayerFields = Pick<
   "firstName" | "lastName" | "position" | "priorityTier" | "priorityOrder" | "note"
 >;
 
-export type LeagueSeasonFields = Omit<LeagueSeason, "id" | "leagueShortName">;
+export type LeagueSeasonFields = Omit<LeagueSeason, "id" | "leagueShortName" | "fullTimeFee" | "partTimeFee" | "feeLockedOn">;
 
 const LEAGUE_SEASON_COLUMNS = `
   league_seasons.id, league_id AS leagueId, leagues.short_name AS leagueShortName, league_seasons.name,
   starts_on AS startsOn, league_fee AS leagueFee, target_forwards AS targetForwards,
-  target_defense AS targetDefense, target_goalies AS targetGoalies`;
+  target_defense AS targetDefense, target_goalies AS targetGoalies,
+  full_time_fee AS fullTimeFee, part_time_fee AS partTimeFee, fee_locked_on AS feeLockedOn`;
 
 // A League Season with no start date is the newest: a Manager has just made it.
 const NEWEST_FIRST = "starts_on IS NOT NULL, starts_on DESC, league_seasons.id DESC";
 
-async function all<T>(sql: string, ...values: unknown[]): Promise<T[]> {
+export async function all<T>(sql: string, ...values: unknown[]): Promise<T[]> {
   const { results } = await env.DB.prepare(sql)
     .bind(...values)
     .all<T>();
   return results;
 }
 
-async function run(sql: string, ...values: unknown[]): Promise<void> {
+export async function run(sql: string, ...values: unknown[]): Promise<void> {
   await env.DB.prepare(sql)
     .bind(...values)
     .run();
@@ -94,6 +102,10 @@ export function createLeagueSeason(fields: LeagueSeasonFields): Promise<void> {
   );
 }
 
+export function createLeague(name: string, shortName: string): Promise<void> {
+  return run("INSERT INTO leagues (name, short_name) VALUES (?, ?)", name, shortName);
+}
+
 export function updateLeagueSeason(id: number, fields: LeagueSeasonFields): Promise<void> {
   return run(
     `UPDATE league_seasons
@@ -114,7 +126,7 @@ export function updateLeagueSeason(id: number, fields: LeagueSeasonFields): Prom
 export function listPlayers(): Promise<BankPlayer[]> {
   return all(
     `SELECT id, first_name AS firstName, last_name AS lastName, position,
-            priority_tier AS priorityTier, priority_order AS priorityOrder, note,
+            priority_tier AS priorityTier, priority_order AS priorityOrder, note, number, positions,
             (SELECT league_seasons.name FROM roster_answers
              JOIN league_seasons ON league_seasons.id = league_season_id
              WHERE player_id = players.id AND answer IN ('full-time', 'part-time')
@@ -177,7 +189,7 @@ export async function deletePlayer(id: number): Promise<boolean> {
 export async function listBoardPlayers(leagueSeasonId: number): Promise<BoardPlayer[]> {
   const players = await all<Omit<BoardPlayer, "isGoalie"> & { isGoalie: number }>(
     `SELECT id, first_name AS firstName, last_name AS lastName, position,
-            priority_tier AS priorityTier, priority_order AS priorityOrder, answer,
+            priority_tier AS priorityTier, priority_order AS priorityOrder, answer, number, positions,
             COALESCE(is_goalie, 0) AS isGoalie
      FROM players
      LEFT JOIN roster_answers ON player_id = players.id AND league_season_id = ?`,
