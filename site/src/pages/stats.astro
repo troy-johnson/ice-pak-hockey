@@ -144,7 +144,7 @@ const years = [past.games[0]?.startsAt.slice(0, 4), past.games.at(-1)?.startsAt.
           </div>
           <div class="leaders">
             {LEADERS.map(({ key, label }) => {
-              const [top, ...rest] = leaders(lines, key);
+              const [top, ...rest] = leaders(lines, key, 5);
               return (
                 <div class="leader card">
                   <span class="label">{label}</span>
