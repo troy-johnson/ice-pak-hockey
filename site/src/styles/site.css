@@ -7378,3 +7378,28 @@ form.sync {
   font: 700 10px/1 var(--body);
   color: #f5c542;
 }
+
+/* Numbers: a number in use is a button. Its Jerseys above get a short highlight. */
+.nb-grid span.taken {
+  cursor: pointer;
+}
+
+.nb-grid span.taken:hover,
+.nb-grid span.taken:focus-visible {
+  outline: 2px solid #f5c542;
+  outline-offset: -2px;
+}
+
+.jslot.flash,
+.subj.flash {
+  animation: jersey-flash 1.8s ease-out;
+}
+
+@keyframes jersey-flash {
+  from {
+    box-shadow: 0 0 0 3px #f5c542, 0 0 18px 4px rgb(245 197 66 / 0.6);
+  }
+  to {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}

@@ -180,6 +180,7 @@ const sortedPlayers = [...players].sort(byName);
                   <button
                     type="button"
                     class="subj"
+                    data-jump={jersey.number === null ? undefined : `${kit}-${jersey.number}`}
                     data-open="jersey"
                     data-fill={fillOf(jersey)}
                     aria-label={`${KIT_LABELS[kit]} Sub Jersey, number ${jersey.number ?? "none"}, size ${jersey.size}. Change it`}
@@ -251,6 +252,7 @@ const sortedPlayers = [...players].sort(byName);
                             class="jslot"
                             data-kit={kit}
                             data-st={jersey.status}
+                            data-jump={jersey.number === null ? undefined : `${kit}-${jersey.number}`}
                             data-open="jersey"
                             data-fill={fillOf(jersey)}
                             title={shared ? `#${jersey.number} on ${KIT_LABELS[kit]}: ${others.join(", ")}` : undefined}
@@ -308,10 +310,10 @@ const sortedPlayers = [...players].sort(byName);
             <div class="nb-head">
               <i class:list={["kit-chip", kit]} />
               <b>{KIT_LABELS[kit]}</b>
-              <span class="muted">{NUMBERS.filter((number) => number > 0 && !holders[kit].has(number)).length} free</span>
+              <span class="muted">{NUMBERS.filter((number) => !holders[kit].has(number)).length} free</span>
             </div>
             <div class="nb-grid">
-              {NUMBERS.filter((number) => number > 0).map((number) => {
+              {NUMBERS.map((number) => {
                 const list = holders[kit].get(number) ?? [];
                 return (
                   <span
@@ -354,5 +356,29 @@ const sortedPlayers = [...players].sort(byName);
       update();
     });
     form.addEventListener("filled", update);
+
+    // Numbers: a click on a number in use scrolls to its Jerseys above and gives them a short highlight.
+    document.querySelectorAll(".nb-grid span.taken").forEach((cell) => {
+      cell.setAttribute("role", "button");
+      cell.setAttribute("tabindex", "0");
+      const jump = () => {
+        const kit = cell.closest(".nboard").dataset.kit;
+        const targets = document.querySelectorAll('[data-jump="' + kit + "-" + cell.dataset.no + '"]');
+        if (!targets.length) return;
+        targets[0].scrollIntoView({ behavior: "smooth", block: "center" });
+        targets.forEach((target) => {
+          target.classList.remove("flash");
+          void target.offsetWidth;
+          target.classList.add("flash");
+        });
+      };
+      cell.addEventListener("click", jump);
+      cell.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          jump();
+        }
+      });
+    });
   })();
 </script>
