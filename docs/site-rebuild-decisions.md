@@ -54,6 +54,7 @@ Each "not verified" item is a fact that nobody checked against a primary source.
 - **Old data:** the 141 games and 49 players of the Old Site move one time. Career stats continue across the old and new data.
 - **People:** a table on the site matches each old player to an HHG person. Troy reviews it. The site does not modify HHG data.
 - **HHG:** HHG gets no Ice Pak step. HHG writes one HHG Game File for each game, and the Import command in this repo reads it.
+- **HHG Import for now:** until HHG writes the HHG Game File, `site/scripts/hhg_import.py` reads the HHG database and `youtube_upload.json` on the NAS, read-only. Troy selected this on 2026-11-18. A video is on the site when YouTube shows it to anyone.
 - **Games with no video:** HHG does not handle them. The Calendar Feed creates the Game, and a Manager enters the Box Score.
 - **Leagues:** the team played in three Leagues. Troy confirmed them on 2026-11-16:
   - **MIC:** the adult league of Mammoth Ice Center, https://mammothicecenter.com/adult-league.
