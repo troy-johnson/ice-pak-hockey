@@ -112,13 +112,21 @@ export function deleteLedgerEntry(id: number): Promise<void> {
 export const KITS = ["home", "away", "third"] as const;
 export type Kit = (typeof KITS)[number];
 export const KIT_LABELS: Record<Kit, string> = { home: "Home", away: "Away", third: "Heritage" };
+/** The statuses of a Player's jersey. A Sub Jersey has the status "team". */
 export const JERSEY_STATUSES = ["paid", "owes", "loan"] as const;
-export type JerseyStatus = (typeof JERSEY_STATUSES)[number];
-export const JERSEY_STATUS_LABELS: Record<JerseyStatus, string> = { paid: "Owns · paid", owes: "Owns · owes", loan: "On loan" };
+export type JerseyStatus = (typeof JERSEY_STATUSES)[number] | "team";
+export const JERSEY_STATUS_LABELS: Record<JerseyStatus, string> = {
+  paid: "Owns · paid",
+  owes: "Owns · owes",
+  loan: "On loan",
+  team: "Sub Jersey",
+};
 export const JERSEY_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "Goalie"] as const;
 
 export interface Jersey {
-  playerId: number;
+  id: number;
+  /** Null for a Sub Jersey. */
+  playerId: number | null;
   kit: Kit;
   number: number | null;
   size: string;
@@ -126,23 +134,37 @@ export interface Jersey {
 }
 
 export function listJerseys(): Promise<Jersey[]> {
-  return all("SELECT player_id AS playerId, kit, number, size, status FROM jerseys");
+  return all("SELECT id, player_id AS playerId, kit, number, size, status FROM jerseys ORDER BY kit, number");
 }
 
-export function saveJersey(jersey: Jersey): Promise<void> {
-  return run(
-    `INSERT INTO jerseys (player_id, kit, number, size, status) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (player_id, kit) DO UPDATE SET number = excluded.number, size = excluded.size, status = excluded.status`,
+/** Adds a jersey, or changes the jersey with the id. A Player has one jersey of each Kit, so a new one replaces it. */
+export async function saveJersey(jersey: Omit<Jersey, "id"> & { id: number | null }): Promise<void> {
+  const status = jersey.playerId === null ? "team" : jersey.status === "team" ? "paid" : jersey.status;
+  if (jersey.id) {
+    await run(
+      "UPDATE jerseys SET player_id = ?, kit = ?, number = ?, size = ?, status = ? WHERE id = ?",
+      jersey.playerId,
+      jersey.kit,
+      jersey.number,
+      jersey.size,
+      status,
+      jersey.id,
+    );
+    return;
+  }
+  if (jersey.playerId !== null) await run("DELETE FROM jerseys WHERE player_id = ? AND kit = ?", jersey.playerId, jersey.kit);
+  await run(
+    "INSERT INTO jerseys (player_id, kit, number, size, status) VALUES (?, ?, ?, ?, ?)",
     jersey.playerId,
     jersey.kit,
     jersey.number,
     jersey.size,
-    jersey.status,
+    status,
   );
 }
 
-export function deleteJersey(playerId: number, kit: Kit): Promise<void> {
-  return run("DELETE FROM jerseys WHERE player_id = ? AND kit = ?", playerId, kit);
+export function deleteJersey(id: number): Promise<void> {
+  return run("DELETE FROM jerseys WHERE id = ?", id);
 }
 
 export type { LedgerKind };

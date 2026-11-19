@@ -7236,20 +7236,18 @@ form.sync {
 }
 
 /* Roster Builder: each card has a list to move it, for a phone, where drag does not work. */
-.pcard {
-  flex-wrap: wrap;
+/* The list sits at the right end of the name row, in the shape of the other lists, but smaller. */
+.board .pcard {
+  align-items: center;
 }
 
 .board .pcard select.pc-move {
-  all: unset;
-  box-sizing: border-box;
-  flex-basis: 100%;
-  margin-top: 4px;
-  padding: 4px 8px;
-  border: 1px solid var(--rule);
-  font: 600 12px/1.2 var(--body);
-  color: var(--ink);
-  cursor: pointer;
+  flex: none;
+  margin-left: auto;
+  padding: 7px 28px 8px 16px;
+  font-size: 13px;
+  background-position: calc(100% - 17px) 52%, calc(100% - 12px) 52%;
+  background-size: 5px 5px;
 }
 
 @media (max-width: 560px) {
@@ -7266,4 +7264,117 @@ form.sync {
 
 .settings form.fields {
   align-items: end;
+}
+
+/* Jerseys: the Sub Jerseys of each Kit, as number chips. */
+.subj-kits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.subj-kit {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.subj-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.subj {
+  display: grid;
+  justify-items: center;
+  min-width: 52px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  background: var(--panel-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.subj b {
+  font: italic 800 22px/1 var(--display);
+}
+
+.subj small {
+  font: 600 11px/1.2 var(--body);
+  color: var(--frost);
+}
+
+.subj.add {
+  align-content: center;
+  border-style: dashed;
+  font: 600 12px/1 var(--body);
+  color: var(--frost);
+}
+
+.subj:hover {
+  border-color: var(--kit-line);
+}
+
+@media (max-width: 760px) {
+  .subj-kits {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Numbers: a Sub Jersey number has a dashed edge. A number on two or more Jerseys has a dot. */
+.nb-grid span.sub,
+.nb-key .nb-sub::before {
+  outline: 1px dashed var(--frost);
+  outline-offset: -2px;
+}
+
+.nb-grid span.two {
+  position: relative;
+}
+
+.nb-grid span.two::after,
+.nb-key .nb-two::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f5c542;
+}
+
+.nb-key span {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nb-key span::before {
+  content: "";
+  position: static !important;
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  background: var(--panel-2);
+}
+
+.nb-key .nb-player::before {
+  font-weight: 800;
+  box-shadow: inset 0 0 0 2px var(--kit-line);
+}
+
+.nb-key .nb-two::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f5c542;
+}
+
+.js-shared {
+  margin-left: 2px;
+  font: 700 10px/1 var(--body);
+  color: #f5c542;
 }

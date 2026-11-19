@@ -1,5 +1,6 @@
 ---
-// Jerseys: for each Player, the jersey of each Kit with the number, the size, and the status. Each Kit has its own numbers.
+// Jerseys: the Sub Jerseys of each Kit, the Jerseys of each Player, and the numbers in use on each Kit.
+// Two Jerseys of one Kit can have the same number.
 import Manager from "../../layouts/Manager.astro";
 import { listPlayers } from "../../lib/db";
 import { count, text } from "../../lib/forms";
@@ -13,6 +14,7 @@ import {
   listJerseys,
   saveJersey,
   type Jersey,
+  type Kit,
 } from "../../lib/manager-db";
 import { oneOf } from "../../lib/roster";
 
@@ -21,49 +23,77 @@ export const prerender = false;
 let error = "";
 if (Astro.request.method === "POST") {
   const data = await Astro.request.formData();
-  const playerId = count(data, "playerId");
-  const kit = oneOf(text(data, "kit"), KITS);
-  const status = oneOf(text(data, "status"), JERSEY_STATUSES);
-  const numberText = text(data, "number");
-  const number = numberText === "" ? null : Number.parseInt(numberText, 10);
-  if (!playerId || !kit) {
-    error = "Select a Player and a jersey.";
-  } else if (text(data, "intent") === "delete") {
-    await deleteJersey(playerId, kit);
+  const id = count(data, "id");
+  if (text(data, "intent") === "delete") {
+    if (id) await deleteJersey(id);
     return Astro.redirect(Astro.url.pathname);
-  } else if (!status) {
-    error = "Select a status.";
+  }
+  const who = text(data, "playerId");
+  const playerId = who === "sub" ? null : count(data, "playerId");
+  const kit = oneOf(text(data, "kit"), KITS);
+  const status = playerId === null ? "team" : oneOf(text(data, "status"), JERSEY_STATUSES);
+  const number = Number.parseInt(text(data, "number"), 10);
+  if ((who !== "sub" && !playerId) || !kit || !status) {
+    error = "Select a Player or Sub Jersey, a Kit, and a status.";
   } else {
-    try {
-      await saveJersey({ playerId, kit, number: number !== null && number >= 0 && number <= 99 ? number : null, size: text(data, "size"), status });
-      return Astro.redirect(Astro.url.pathname);
-    } catch {
-      error = `Number ${number} is taken on the ${KIT_LABELS[kit]} jersey.`;
-    }
+    await saveJersey({
+      id: id || null,
+      playerId,
+      kit,
+      number: Number.isFinite(number) && number >= 0 && number <= 99 ? number : null,
+      size: text(data, "size"),
+      status,
+    });
+    return Astro.redirect(Astro.url.pathname);
   }
 }
 
 const [players, jerseys] = await Promise.all([listPlayers(), listJerseys()]);
-const byPlayer = new Map<number, Map<string, Jersey>>();
-for (const jersey of jerseys) {
-  if (!byPlayer.has(jersey.playerId)) byPlayer.set(jersey.playerId, new Map());
-  byPlayer.get(jersey.playerId)!.set(jersey.kit, jersey);
-}
-// The table has each Player with a jersey or a Priority Tier.
-const rows = players
-  .filter((player) => byPlayer.has(player.id) || player.priorityTier !== null)
-  .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
 const name = new Map(players.map((player) => [player.id, `${player.firstName} ${player.lastName}`]));
-const taken = Object.fromEntries(
-  KITS.map((kit) => [kit, Object.fromEntries(jerseys.filter((j) => j.kit === kit && j.number !== null).map((j) => [j.number, j.playerId]))]),
+const byName = (a: { lastName: string; firstName: string }, b: { lastName: string; firstName: string }) =>
+  a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
+
+const playerJerseys = jerseys.filter((jersey) => jersey.playerId !== null);
+const subJerseys = jerseys.filter((jersey) => jersey.playerId === null);
+const byPlayer = new Map<number, Map<Kit, Jersey>>();
+for (const jersey of playerJerseys) {
+  if (!byPlayer.has(jersey.playerId!)) byPlayer.set(jersey.playerId!, new Map());
+  byPlayer.get(jersey.playerId!)!.set(jersey.kit, jersey);
+}
+// The table has only the Players with a Jersey. "Add a jersey" adds a Player.
+const rows = players.filter((player) => byPlayer.has(player.id)).sort(byName);
+
+// The holders of each number on each Kit: Player names, and "Sub Jersey".
+const holders = Object.fromEntries(KITS.map((kit) => [kit, new Map<number, string[]>()])) as Record<Kit, Map<number, string[]>>;
+for (const jersey of jerseys) {
+  if (jersey.number === null) continue;
+  const list = holders[jersey.kit].get(jersey.number) ?? [];
+  list.push(jersey.playerId === null ? "Sub Jersey" : (name.get(jersey.playerId) ?? "Unknown player"));
+  holders[jersey.kit].set(jersey.number, list);
+}
+// The Number list of the form: each number with the holders on each Kit.
+const holderText = Object.fromEntries(
+  KITS.map((kit) => [kit, Object.fromEntries([...holders[kit]].map(([number, list]) => [number, list.join(", ")]))]),
 );
+
 const stats = {
-  out: jerseys.length,
-  owned: jerseys.filter((jersey) => jersey.status !== "loan").length,
-  loan: jerseys.filter((jersey) => jersey.status === "loan").length,
-  owes: jerseys.filter((jersey) => jersey.status === "owes").length,
+  out: playerJerseys.length,
+  owned: playerJerseys.filter((jersey) => jersey.status === "paid" || jersey.status === "owes").length,
+  loan: playerJerseys.filter((jersey) => jersey.status === "loan").length,
+  owes: playerJerseys.filter((jersey) => jersey.status === "owes").length,
+  sub: subJerseys.length,
 };
-const NUMBERS = Array.from({ length: 99 }, (_, index) => index + 1);
+const NUMBERS = Array.from({ length: 100 }, (_, index) => index);
+const fillOf = (jersey: Jersey) =>
+  JSON.stringify({
+    id: String(jersey.id),
+    playerId: jersey.playerId === null ? "sub" : String(jersey.playerId),
+    kit: jersey.kit,
+    number: jersey.number === null ? "" : String(jersey.number),
+    size: jersey.size,
+    status: jersey.status === "team" ? "paid" : jersey.status,
+  });
+const sortedPlayers = [...players].sort(byName);
 ---
 
 <Manager title="Jerseys">
@@ -73,15 +103,16 @@ const NUMBERS = Array.from({ length: 99 }, (_, index) => index + 1);
 
   {error && <p class="error" role="alert">{error}</p>}
 
-  <div class="card strip team plain" style="--n:4">
-    <div><span class="label">Jerseys out</span><b>{stats.out}</b></div>
+  <div class="card strip team plain" style="--n:5">
+    <div><span class="label">Player Jerseys</span><b>{stats.out}</b></div>
     <div><span class="label">Owned</span><b>{stats.owned}</b></div>
     <div><span class="label">On loan</span><b>{stats.loan}</b></div>
     <div class="key"><span class="label">Not paid</span><b>{stats.owes}</b></div>
+    <div><span class="label">Sub Jerseys</span><b>{stats.sub}</b></div>
   </div>
 
   <div class="modal" id="jersey" hidden role="dialog" aria-modal="true" aria-labelledby="aj-title">
-    <form class="card modal-box" method="POST" data-jersey-form data-taken={JSON.stringify(taken)}>
+    <form class="card modal-box" method="POST" data-jersey-form data-holders={JSON.stringify(holderText)}>
       <div class="modal-head">
         <h2 id="aj-title">Jersey</h2>
         <button type="button" class="nclose" data-close="jersey" aria-label="Close">×</button>
@@ -89,14 +120,15 @@ const NUMBERS = Array.from({ length: 99 }, (_, index) => index + 1);
       <input type="hidden" name="id" />
       <div class="fields two">
         <label
-          >Player
+          >For
           <select name="playerId" required>
             <option value="">Select a Player</option>
-            {rows.map((player) => <option value={player.id} data-own={player.number ?? ""}>{player.firstName} {player.lastName}</option>)}
+            <option value="sub">Sub Jersey (the team carries it)</option>
+            {sortedPlayers.map((player) => <option value={player.id} data-own={player.number ?? ""}>{player.firstName} {player.lastName}</option>)}
           </select>
         </label>
         <label
-          >Jersey
+          >Kit
           <select name="kit">{KITS.map((kit) => <option value={kit}>{KIT_LABELS[kit]}</option>)}</select>
         </label>
         <label
@@ -110,14 +142,14 @@ const NUMBERS = Array.from({ length: 99 }, (_, index) => index + 1);
           >Size
           <select name="size">{JERSEY_SIZES.map((size) => <option>{size}</option>)}</select>
         </label>
-        <label
+        <label data-for="status"
           >Status
           <select name="status">{JERSEY_STATUSES.map((status) => <option value={status}>{JERSEY_STATUS_LABELS[status]}</option>)}</select>
         </label>
       </div>
       <p class="muted small">
-        The Number list has the free numbers of this jersey and the Player's own number on it. Each jersey has its own numbers: #4 can be taken on
-        Home and free on Away.
+        The Number list shows who has each number on this Kit. Two Jerseys can have the same number. A Player has one Jersey of each Kit, so a new
+        one replaces the old one.
       </p>
       <div class="actions">
         <button type="submit" class="button" name="intent" value="save">Save the jersey</button>
@@ -129,96 +161,146 @@ const NUMBERS = Array.from({ length: 99 }, (_, index) => index + 1);
 
   <section>
     <div class="sec-head">
-      <h2>Players</h2>
-      <span class="jkey">{JERSEY_STATUSES.map((status) => <span data-st={status}>{JERSEY_STATUS_LABELS[status]}</span>)}</span>
+      <h2>Sub Jerseys</h2>
+      <span class="muted">The team carries these to the games for a Sub or a Player who forgot a Jersey.</span>
     </div>
-    <div class="card table-wrap">
-      <table class="jtable">
-        <thead>
-          <tr>
-            <th scope="col">Player</th>
-            {
-              KITS.map((kit) => (
-                <th scope="col">
-                  <span class="jh">
-                    <i class:list={["kit-chip", kit]} />
-                    {KIT_LABELS[kit]}
-                  </span>
-                </th>
-              ))
-            }
-          </tr>
-        </thead>
-        <tbody>
-          {
-            rows.map((player) => (
-              <tr class="jrow">
-                <th scope="row" class="jname">
-                  <b>
-                    {player.firstName} {player.lastName}
-                  </b>
-                  <span class="muted">{player.positions}</span>
-                </th>
-                {KITS.map((kit) => {
-                  const jersey = byPlayer.get(player.id)?.get(kit);
-                  const who = `${player.firstName} ${player.lastName}`;
-                  return (
-                    <td>
-                      {jersey ? (
-                        <button
-                          type="button"
-                          class="jslot"
-                          data-kit={kit}
-                          data-st={jersey.status}
-                          data-open="jersey"
-                          data-fill={JSON.stringify({
-                            id: "1",
-                            playerId: String(player.id),
-                            kit,
-                            number: jersey.number === null ? "" : String(jersey.number),
-                            size: jersey.size,
-                            status: jersey.status,
-                          })}
-                          aria-label={`${KIT_LABELS[kit]} jersey of ${who}: number ${jersey.number ?? "none"}, size ${jersey.size}, ${JERSEY_STATUS_LABELS[jersey.status]}. Change it`}
-                        >
-                          <span class="js-kit">{KIT_LABELS[kit]}</span>
-                          <span class="js-no">{jersey.number ?? "–"}</span>
-                          <span class="js-size">{jersey.size}</span>
-                          <span class="js-st">{JERSEY_STATUS_LABELS[jersey.status]}</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          class="jslot"
-                          data-kit={kit}
-                          data-st="none"
-                          data-open="jersey"
-                          data-fill={JSON.stringify({
-                            playerId: String(player.id),
-                            kit,
-                            number: player.number !== null && taken[kit][player.number] === undefined ? String(player.number) : "",
-                            size: "M",
-                            status: "paid",
-                          })}
-                          aria-label={`Add a ${KIT_LABELS[kit]} jersey for ${who}`}
-                        >
-                          <span class="js-add">+ {KIT_LABELS[kit]}</span>
-                        </button>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))
-          }
-        </tbody>
-      </table>
+    <div class="subj-kits">
+      {
+        KITS.map((kit) => {
+          const list = subJerseys.filter((jersey) => jersey.kit === kit);
+          return (
+            <div class="card subj-kit">
+              <div class="nb-head">
+                <i class:list={["kit-chip", kit]} />
+                <b>{KIT_LABELS[kit]}</b>
+                <span class="muted">{list.length === 1 ? "1 Jersey" : `${list.length} Jerseys`}</span>
+              </div>
+              <div class="subj-list">
+                {list.map((jersey) => (
+                  <button
+                    type="button"
+                    class="subj"
+                    data-open="jersey"
+                    data-fill={fillOf(jersey)}
+                    aria-label={`${KIT_LABELS[kit]} Sub Jersey, number ${jersey.number ?? "none"}, size ${jersey.size}. Change it`}
+                  >
+                    <b>{jersey.number ?? "–"}</b>
+                    <small>{jersey.size}</small>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  class="subj add"
+                  data-open="jersey"
+                  data-fill={JSON.stringify({ playerId: "sub", kit, size: "L" })}
+                  aria-label={`Add a ${KIT_LABELS[kit]} Sub Jersey`}
+                >
+                  + Add
+                </button>
+              </div>
+            </div>
+          );
+        })
+      }
     </div>
-    <p class="muted small">On loan: the team owns the jersey, and the Player gives it back at the end of the season.</p>
   </section>
 
   <section>
-    <div class="sec-head"><h2>Numbers</h2></div>
+    <div class="sec-head">
+      <h2>Players <small>({rows.length})</small></h2>
+      <span class="jkey">{JERSEY_STATUSES.map((status) => <span data-st={status}>{JERSEY_STATUS_LABELS[status]}</span>)}</span>
+    </div>
+    {
+      rows.length === 0 ? (
+        <p class="muted">No Player has a Jersey yet. Use "Add a jersey".</p>
+      ) : (
+        <div class="card table-wrap">
+          <table class="jtable">
+            <thead>
+              <tr>
+                <th scope="col">Player</th>
+                {KITS.map((kit) => (
+                  <th scope="col">
+                    <span class="jh">
+                      <i class:list={["kit-chip", kit]} />
+                      {KIT_LABELS[kit]}
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((player) => (
+                <tr class="jrow">
+                  <th scope="row" class="jname">
+                    <b>
+                      {player.firstName} {player.lastName}
+                    </b>
+                    <span class="muted">{player.positions}</span>
+                  </th>
+                  {KITS.map((kit) => {
+                    const jersey = byPlayer.get(player.id)?.get(kit);
+                    const who = `${player.firstName} ${player.lastName}`;
+                    const others = jersey?.number != null ? (holders[kit].get(jersey.number) ?? []) : [];
+                    const shared = others.length > 1;
+                    return (
+                      <td>
+                        {jersey ? (
+                          <button
+                            type="button"
+                            class="jslot"
+                            data-kit={kit}
+                            data-st={jersey.status}
+                            data-open="jersey"
+                            data-fill={fillOf(jersey)}
+                            title={shared ? `#${jersey.number} on ${KIT_LABELS[kit]}: ${others.join(", ")}` : undefined}
+                            aria-label={`${KIT_LABELS[kit]} jersey of ${who}: number ${jersey.number ?? "none"}, size ${jersey.size}, ${JERSEY_STATUS_LABELS[jersey.status]}. Change it`}
+                          >
+                            <span class="js-kit">{KIT_LABELS[kit]}</span>
+                            <span class="js-no">
+                              {jersey.number ?? "–"}
+                              {shared && <sup class="js-shared">×{others.length}</sup>}
+                            </span>
+                            <span class="js-size">{jersey.size}</span>
+                            <span class="js-st">{JERSEY_STATUS_LABELS[jersey.status]}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            class="jslot"
+                            data-kit={kit}
+                            data-st="none"
+                            data-open="jersey"
+                            data-fill={JSON.stringify({
+                              playerId: String(player.id),
+                              kit,
+                              number: player.number === null ? "" : String(player.number),
+                              size: "M",
+                              status: "paid",
+                            })}
+                            aria-label={`Add a ${KIT_LABELS[kit]} jersey for ${who}`}
+                          >
+                            <span class="js-add">+ {KIT_LABELS[kit]}</span>
+                          </button>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+    <p class="muted small">On loan: the team owns the jersey, and the Player gives it back at the end of the season. ×2: two Jerseys have this number.</p>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>Numbers</h2>
+      <span class="jkey nb-key"><span class="nb-player">Player</span><span class="nb-sub">Sub Jersey</span><span class="nb-two">2 or more Jerseys</span></span>
+    </div>
     <div class="nboards">
       {
         KITS.map((kit) => (
@@ -226,16 +308,21 @@ const NUMBERS = Array.from({ length: 99 }, (_, index) => index + 1);
             <div class="nb-head">
               <i class:list={["kit-chip", kit]} />
               <b>{KIT_LABELS[kit]}</b>
-              <span class="muted">
-                <span>{NUMBERS.filter((number) => taken[kit][number] === undefined).length}</span> free
-              </span>
+              <span class="muted">{NUMBERS.filter((number) => number > 0 && !holders[kit].has(number)).length} free</span>
             </div>
             <div class="nb-grid">
-              {NUMBERS.map((number) => (
-                <span data-no={number} class:list={{ taken: taken[kit][number] !== undefined }} title={name.get(taken[kit][number])}>
-                  {number}
-                </span>
-              ))}
+              {NUMBERS.filter((number) => number > 0).map((number) => {
+                const list = holders[kit].get(number) ?? [];
+                return (
+                  <span
+                    data-no={number}
+                    class:list={{ taken: list.length > 0, sub: list.length === 1 && list[0] === "Sub Jersey", two: list.length > 1 }}
+                    title={list.length ? list.join(", ") : undefined}
+                  >
+                    {number}
+                  </span>
+                );
+              })}
             </div>
           </div>
         ))
@@ -246,27 +333,26 @@ const NUMBERS = Array.from({ length: 99 }, (_, index) => index + 1);
 
 <script is:inline>
   (() => {
-  // The Number list shows the free numbers of the selected jersey, and the number that this Player has on it.
-  const form = document.querySelector("[data-jersey-form]");
-  if (form) {
-    const taken = JSON.parse(form.dataset.taken ?? "{}");
+    // The Number list shows who has each number on the selected Kit. A Sub Jersey has no status.
+    const form = document.querySelector("[data-jersey-form]");
+    if (!form) return;
+    const holders = JSON.parse(form.dataset.holders || "{}");
     const field = (name) => form.querySelector("select[name=" + name + "]");
     const update = () => {
       const kit = field("kit").value;
-      const player = Number(field("playerId").value);
       for (const option of field("number").options) {
-        const owner = taken[kit]?.[option.value];
-        option.hidden = option.value !== "" && owner !== undefined && owner !== player;
+        if (option.value === "") continue;
+        const who = (holders[kit] || {})[option.value];
+        option.textContent = who ? option.value + " · " + who : option.value;
       }
-      if (field("number").selectedOptions[0]?.hidden) field("number").value = "";
+      form.querySelector("[data-for=status]").hidden = field("playerId").value === "sub";
     };
     field("kit").addEventListener("change", update);
     field("playerId").addEventListener("change", () => {
-      const own = field("playerId").selectedOptions[0]?.dataset.own ?? "";
+      const own = field("playerId").selectedOptions[0]?.dataset.own || "";
       if (own && !field("number").value) field("number").value = own;
       update();
     });
     form.addEventListener("filled", update);
-  }
   })();
 </script>
