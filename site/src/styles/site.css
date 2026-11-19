@@ -7236,18 +7236,14 @@ form.sync {
 }
 
 /* Roster Builder: each card has a list to move it, for a phone, where drag does not work. */
-/* The list sits at the right end of the name row, in the shape of the other lists, but smaller. */
-.board .pcard {
-  align-items: center;
-}
+/* The list sits at the right end of the name row. */
 
+/* It has the size and the shape of the season list above, and sits at the top of the card. */
 .board .pcard select.pc-move {
   flex: none;
+  align-self: flex-start;
   margin-left: auto;
-  padding: 7px 28px 8px 16px;
-  font-size: 13px;
-  background-position: calc(100% - 17px) 52%, calc(100% - 12px) 52%;
-  background-size: 5px 5px;
+  background-color: var(--panel);
 }
 
 @media (max-width: 560px) {

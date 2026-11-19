@@ -237,7 +237,6 @@ const sortedPlayers = [...players].sort(byName);
                     <b>
                       {player.firstName} {player.lastName}
                     </b>
-                    <span class="muted">{player.positions}</span>
                   </th>
                   {KITS.map((kit) => {
                     const jersey = byPlayer.get(player.id)?.get(kit);
