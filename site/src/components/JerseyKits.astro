@@ -1,0 +1,18 @@
+---
+// The art of each Kit, without the numbers. Put this once on a page that shows a Jersey.
+// Each Kit has three layers: under the back number, between the back number and the sleeve numbers, and over them.
+import { jerseyArt } from "./jersey-art";
+
+const layers = Object.entries(jerseyArt.kits).flatMap(([name, kit]) => [
+  { id: `kit-${name}-under`, html: kit.under },
+  { id: `kit-${name}-middle`, html: kit.middle },
+  { id: `kit-${name}-over`, html: kit.over },
+]);
+---
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <Fragment set:html={jerseyArt.defs} />
+  <defs>
+    {layers.map((layer) => <g id={layer.id} set:html={layer.html} />)}
+  </defs>
+</svg>
