@@ -2,9 +2,9 @@
 import Jersey from "../components/Jersey.astro";
 import JerseyKits from "../components/JerseyKits.astro";
 import Base from "../layouts/Base.astro";
-import { utahTime } from "../lib/game-format";
+import { leagueSeasonLabel, utahTime } from "../lib/game-format";
 import { gamesOf, leagueSeasons, playersById, rosters, statData, type PublicPlayer } from "../lib/site-data";
-import { formatRecord, played, teamRecord } from "../lib/stats";
+import { played, skaterLines } from "../lib/stats";
 
 export const prerender = false;
 
@@ -31,7 +31,7 @@ const seasonGames = games.filter((game) => game.leagueSeasonId === chosen?.id &&
 const seasonStart = seasonGames[0]?.startsAt ?? chosen?.startsOn ?? today;
 const since = (player: PublicPlayer) => {
   const first = firstGame.get(player.id);
-  return !first || first >= seasonStart ? "First League Season" : `Since ${first.slice(0, 4)}`;
+  return !first || first >= seasonStart ? "First League Season" : `Joined ${first.slice(0, 4)}`;
 };
 
 const byNumber = (a: PublicPlayer, b: PublicPlayer) =>
@@ -45,7 +45,10 @@ const groups = [
 ]
   .map((group) => ({ ...group, list: group.list.map(({ player }) => player).sort(byNumber) }))
   .filter((group) => group.list.length > 0);
-const record = teamRecord(seasonGames);
+// The list view shows the all-time stats of each Player.
+const career = new Map(skaterLines(played(data, now)).map((line) => [line.playerId, line]));
+const POSITION_NAMES = { forward: "Forward", defense: "Defense", goalie: "Goalie" };
+const listed = groups.flatMap((group) => group.list.map((player) => ({ player, group: group.title })));
 ---
 
 <Base title="Roster · Ice Pak Hockey" current="roster">
@@ -55,12 +58,11 @@ const record = teamRecord(seasonGames);
       <div class="controls">
         <form method="get">
           <label class="muted">
-            League Season
-            <select name="ls" data-submit>
+            <select name="ls" aria-label="League Season" data-submit>
               {
                 seasons.map((season) => (
                   <option value={season.id} selected={season.id === chosen?.id}>
-                    {season.name}
+                    {leagueSeasonLabel(season.name, season.league)}
                   </option>
                 ))
               }
@@ -68,21 +70,25 @@ const record = teamRecord(seasonGames);
           </label>
           <noscript><button>Show</button></noscript>
         </form>
-        <span class="muted">
-          {members.length} Players{seasonGames.length > 0 && ` · Record ${formatRecord(record)}`}
-        </span>
-        {seasonGames.length > 0 && <a class="ghost push" href={`/stats?ls=${chosen?.id}`}>Stats of this League Season</a>}
+        <div class="tabs" role="group" aria-label="Roster view">
+          <button type="button" data-view="jerseys" aria-pressed="true">Jerseys</button>
+          <button type="button" data-view="list" aria-pressed="false">List</button>
+        </div>
+        <span class="muted">{members.length} Players</span>
+        {seasonGames.length > 0 && <a class="ghost push" href={`/stats?ls=${chosen?.id}`}>Season Stats</a>}
       </div>
     </div>
   </div>
 
   <JerseyKits />
+  <div class="stack" data-panel="jerseys">
   {
     groups.map((group) => (
       <section>
         <div class="sec-head">
-          <h2>{group.title}</h2>
-          <span class="muted">{group.list.length}</span>
+          <h2>
+            {group.title} <small>({group.list.length})</small>
+          </h2>
         </div>
         <div class="lines card" style={`--cols:${group.cols}`}>
           {group.list.map((player) => (
@@ -97,6 +103,51 @@ const record = teamRecord(seasonGames);
         </div>
       </section>
     ))
+  }
+  </div>
+  {
+    listed.length > 0 && (
+      <div data-panel="list" hidden>
+        <div class="card table-wrap">
+          <table class="rlist">
+            <thead>
+              <tr>
+                <th class="n">#</th>
+                <th>Player</th>
+                <th>Position</th>
+                <th class="wide-only">Joined</th>
+                <th class="n">GP</th>
+                <th class="n">G</th>
+                <th class="n">A</th>
+                <th class="n sorted">P</th>
+              </tr>
+            </thead>
+            <tbody>
+              {listed.map(({ player, group }) => {
+                const line = career.get(player.id);
+                const first = firstGame.get(player.id);
+                return (
+                  <tr>
+                    <td class="n num">{player.number ?? "–"}</td>
+                    <td class="name">
+                      <a href={`/players/${player.id}`}>
+                        {player.firstName} {player.lastName}
+                      </a>
+                    </td>
+                    <td>{group === "Goalies" ? "Goalie" : player.position ? POSITION_NAMES[player.position] : "Skater"}</td>
+                    <td class="wide-only muted">{first ? first.slice(0, 4) : "–"}</td>
+                    <td class="n">{line?.gamesPlayed ?? 0}</td>
+                    <td class="n">{line?.goals ?? 0}</td>
+                    <td class="n">{line?.assists ?? 0}</td>
+                    <td class="n sorted">{line?.points ?? 0}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
   }
   {groups.length === 0 && <p class="muted">This League Season has no Roster on the site yet.</p>}
 </Base>
