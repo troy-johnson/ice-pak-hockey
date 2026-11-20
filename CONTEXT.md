@@ -144,3 +144,6 @@ _Avoid_: Password, Login
 
 **Old Site**: The Next.js site that ran at icepakhockey.com until the rebuild replaced it on 2026-11-15.
 _Avoid_: Legacy app, Current site
+
+**Site Snapshot**: One database row with all the data of the public pages, as JSON. A public page reads it in place of the tables. A change to a Game, a Box Score, a Player, or a Roster makes it stale, and the next public page makes it again.
+_Avoid_: Cache, Materialized view

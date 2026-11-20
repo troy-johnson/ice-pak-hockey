@@ -5,7 +5,7 @@ import GameTags from "../../components/site/GameTags.astro";
 import OppMark from "../../components/site/OppMark.astro";
 import PlayerCell from "../../components/site/PlayerCell.astro";
 import { clockTime, leagueSeasonLabel, opponentName, opponentSlug, shortDate, utahTime } from "../../lib/game-format";
-import { gamesOf, playersById, statData } from "../../lib/site-data";
+import { gamesOf, siteOf } from "../../lib/site-data";
 import { byStat, formatRecord, only, played, result, skaterLines, teamRecord } from "../../lib/stats";
 
 export const prerender = false;
@@ -30,7 +30,8 @@ for (const game of scored) {
 const STREAK_LABELS = { win: "Win streak", loss: "Losing streak", tie: "Tie streak" } as const;
 
 const ids = new Set(past.map((game) => game.id));
-const [data, players] = await Promise.all([statData(allGames), playersById()]);
+const site = await siteOf(Astro.locals);
+const [data, players] = [site.stats, site.players];
 const scorers = skaterLines(only(played(data, now), (game) => ids.has(game.id)))
   .filter((line) => line.points > 0)
   .sort(byStat("points"))

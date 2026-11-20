@@ -19,7 +19,7 @@ import {
   videoImage,
   youtubeId,
 } from "../../lib/game-format";
-import { boxScore, gamesOf, playersById } from "../../lib/site-data";
+import { gamesOf, siteOf } from "../../lib/site-data";
 import { byStat, formatRecord, skaterLines, teamRecord } from "../../lib/stats";
 
 export const prerender = false;
@@ -30,7 +30,8 @@ const index = games.findIndex((game) => game.id === id);
 if (index < 0) return new Response("Not found", { status: 404 });
 
 const game = games[index];
-const [box, players] = await Promise.all([boxScore(id), playersById()]);
+const site = await siteOf(Astro.locals);
+const [box, players] = [site.boxScore(id), site.players];
 const now = utahTime(new Date());
 const upcoming = game.startsAt > now;
 const title = gameTitle(game);

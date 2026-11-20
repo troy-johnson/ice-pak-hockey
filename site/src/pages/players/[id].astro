@@ -4,14 +4,15 @@ import { leagueLabel, leagueSeasonLabel, opponentName, plainDate, resultLabel, u
 import { LABELS } from "../../lib/roster";
 import Crest from "../../components/site/Crest.astro";
 import GoalRows from "../../components/site/GoalRows.astro";
-import { gamesOf, leagueSeasons, playerGoals, playersById, statData } from "../../lib/site-data";
+import { gamesOf, siteOf } from "../../lib/site-data";
 import { formatPointsPerGame, only, played, skaterLines, type SkaterLine } from "../../lib/stats";
 
 export const prerender = false;
 
 const id = Number(Astro.params.id);
 const games = await gamesOf(Astro.locals);
-const [data, players, seasons] = await Promise.all([statData(games), playersById(), leagueSeasons()]);
+const site = await siteOf(Astro.locals);
+const [data, players, seasons] = [site.stats, site.players, site.leagueSeasons];
 const player = players.get(id);
 if (!player) return new Response("Not found", { status: 404 });
 
@@ -47,7 +48,7 @@ const bySeason = seasons
   .map((leagueSeason) => ({ leagueSeason, line: lineOf(only(past, (game) => game.leagueSeasonId === leagueSeason.id)) }))
   .filter(({ line }) => line.gamesPlayed || line.points || line.penaltyMinutes);
 
-const goals = (await playerGoals(id)).filter((goal) => gameById.get(goal.gameId)!.startsAt < now);
+const goals = site.playerGoals(id).filter((goal) => gameById.get(goal.gameId)!.startsAt < now);
 const first = myGames.at(-1)?.startsAt.slice(0, 4);
 const name = `${player.firstName} ${player.lastName}`;
 const nameOf = (playerId: number | null) => {

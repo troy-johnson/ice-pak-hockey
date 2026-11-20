@@ -3,7 +3,7 @@ import Jersey from "../components/Jersey.astro";
 import JerseyKits from "../components/JerseyKits.astro";
 import Base from "../layouts/Base.astro";
 import { leagueSeasonLabel, utahTime } from "../lib/game-format";
-import { gamesOf, leagueSeasons, playersById, rosters, statData, type PublicPlayer } from "../lib/site-data";
+import { gamesOf, siteOf, type PublicPlayer } from "../lib/site-data";
 import { played, skaterLines } from "../lib/stats";
 
 export const prerender = false;
@@ -11,7 +11,8 @@ export const prerender = false;
 const now = utahTime(new Date());
 const today = now.slice(0, 10);
 const games = await gamesOf(Astro.locals);
-const [entries, players, allSeasons, data] = await Promise.all([rosters(), playersById(), leagueSeasons(), statData(games)]);
+const site = await siteOf(Astro.locals);
+const [entries, players, allSeasons, data] = [site.rosters, site.players, site.leagueSeasons, site.stats];
 
 // The League Seasons with a Roster. The first choice is the newest one that has started.
 const seasons = allSeasons.filter((season) => entries.some((entry) => entry.leagueSeasonId === season.id));

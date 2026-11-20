@@ -15,7 +15,7 @@ import {
   videoImage,
   youtubeId,
 } from "../lib/game-format";
-import { boxScore, gamesOf, playersById, statData } from "../lib/site-data";
+import { gamesOf, siteOf } from "../lib/site-data";
 import { byStat, currentLeagueSeasons, only, played, skaterLines } from "../lib/stats";
 
 export const prerender = false;
@@ -31,11 +31,8 @@ const latest =
   past.findLast((game) => game.icePakScore !== null) ??
   past.at(-1);
 const current = currentLeagueSeasons(games, now);
-const [data, players, box] = await Promise.all([
-  statData(games),
-  playersById(),
-  latest ? boxScore(latest.id) : Promise.resolve(null),
-]);
+const site = await siteOf(Astro.locals);
+const [data, players, box] = [site.stats, site.players, latest ? site.boxScore(latest.id) : null];
 
 // Points leaders: one table for each current League Season.
 const playedData = played(data, now);

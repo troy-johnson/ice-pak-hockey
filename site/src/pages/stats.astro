@@ -2,7 +2,7 @@
 import Base from "../layouts/Base.astro";
 import PlayerCell from "../components/site/PlayerCell.astro";
 import { leagueLabel, seasonLabel, utahTime } from "../lib/game-format";
-import { gamesOf, leagueSeasons, playersById, statData } from "../lib/site-data";
+import { siteOf } from "../lib/site-data";
 import {
   byStat,
   formatPointsPerGame,
@@ -21,8 +21,8 @@ export const prerender = false;
 
 const params = Astro.url.searchParams;
 const now = utahTime(new Date());
-const games = await gamesOf(Astro.locals);
-const [data, players, allSeasons] = await Promise.all([statData(games), playersById(), leagueSeasons()]);
+const site = await siteOf(Astro.locals);
+const [data, players, allSeasons] = [site.stats, site.players, site.leagueSeasons];
 const past = played(data, now);
 
 const playedSeasons = allSeasons.filter((season) => past.games.some((game) => game.leagueSeasonId === season.id));
