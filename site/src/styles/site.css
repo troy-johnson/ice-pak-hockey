@@ -1426,6 +1426,137 @@ select {
   transform: translateY(-3px);
 }
 
+/* Roster: a jersey with a kit shows that Kit in each Theme. The selector beats the Theme rules above. */
+:root .jersey.fixed > g.kit-home,
+:root .jersey.fixed > g.kit-away,
+:root .jersey.fixed > g.kit-third {
+  display: inline;
+}
+
+/* Roster: each Jersey of a Player, stacked. The Kit of the Theme is on top in the centre. The other Jerseys show
+   behind it at the left and the right. On hover or focus, they fan out so each one shows. */
+.jstack {
+  display: grid;
+  width: min(200px, 100%);
+}
+
+@media (max-width: 760px) {
+  .jstack {
+    width: min(132px, 100%);
+  }
+}
+
+.jstack .jcard {
+  grid-area: 1 / 1;
+  --x: 0%;
+  --r: 0deg;
+  --s: 1;
+  z-index: 1;
+  transform: translateX(var(--x)) rotate(var(--r)) scale(var(--s));
+  transform-origin: 50% 90%;
+  transition: transform 0.2s ease;
+}
+
+.jstack .jcard .jersey {
+  width: 100%;
+}
+
+/* The slots for each Theme: centre, left, right. Home is the default Theme. */
+.jstack .jcard[data-kit="home"],
+:root[data-theme="away"] .jstack .jcard[data-kit="away"],
+:root[data-theme="third"] .jstack .jcard[data-kit="third"] {
+  --x: 0%;
+  --r: 0deg;
+  --s: 1;
+  z-index: 3;
+}
+
+.jstack .jcard[data-kit="away"],
+:root[data-theme="away"] .jstack .jcard[data-kit="home"],
+:root[data-theme="third"] .jstack .jcard[data-kit="home"] {
+  --x: -9%;
+  --r: -5deg;
+  --s: 0.9;
+  z-index: 2;
+}
+
+.jstack .jcard[data-kit="third"],
+:root[data-theme="away"] .jstack .jcard[data-kit="third"],
+:root[data-theme="third"] .jstack .jcard[data-kit="away"] {
+  --x: 9%;
+  --r: 5deg;
+  --s: 0.9;
+  z-index: 1;
+}
+
+/* No Jersey of the Theme's Kit: the first Jersey goes on top in the centre. */
+:root:not([data-theme="away"]):not([data-theme="third"]) .jstack:not(:has([data-kit="home"])) .jcard:first-child,
+:root[data-theme="away"] .jstack:not(:has([data-kit="away"])) .jcard:first-child,
+:root[data-theme="third"] .jstack:not(:has([data-kit="third"])) .jcard:first-child {
+  --x: 0%;
+  --r: 0deg;
+  --s: 1;
+  z-index: 3;
+}
+
+/* One Jersey: no fan, in the centre. */
+.jstack[data-n="1"] .jcard {
+  --x: 0% !important;
+  --r: 0deg !important;
+  --s: 1 !important;
+}
+
+.jstack .jcard .jersey {
+  transform: none;
+}
+
+/* With a mouse, the stack fans out on hover. On a touch screen, a tap fans it out and a second tap closes it
+   (the script on the roster page sets .open). */
+@media (hover: hover) {
+  .skater:hover .jstack:not([data-n="1"]) .jcard {
+    transform: translateX(calc(var(--x) * 5)) rotate(calc(var(--r) * 1.6)) scale(var(--s));
+  }
+}
+
+.skater:focus-visible .jstack:not([data-n="1"]) .jcard,
+.jstack.open .jcard {
+  transform: translateX(calc(var(--x) * 5)) rotate(calc(var(--r) * 1.6)) scale(var(--s));
+}
+
+/* An open stack is drawn over the Players beside it. */
+.skater:has(.jstack.open) {
+  position: relative;
+  z-index: 5;
+}
+
+/* On a touch screen, a chip for each Kit under a stack shows that the Player has more than one Jersey. */
+.jchips {
+  display: none;
+  gap: 5px;
+  margin-top: -2px;
+}
+
+.jchips .kit-chip {
+  width: 9px;
+  height: 9px;
+}
+
+@media (hover: none) {
+  .jchips {
+    display: flex;
+  }
+
+  .jstack:not([data-n="1"]) {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jstack .jcard {
+    transition: none;
+  }
+}
+
 /* Game page: the links to the Game before and the Game after */
 .game-nav {
   display: flex;
@@ -3732,6 +3863,20 @@ td.bal.credit {
   color: #1b7f46;
 }
 
+/* The Team Fund, as in an account book: money in is in the text colour, money out is red and in parentheses. */
+.fund-amt {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.fund-amt.neg {
+  color: #e2584f;
+}
+
+:root[data-theme="away"] .fund-amt.neg {
+  color: #b3261e;
+}
+
 td.bal.zero {
   color: var(--frost);
   font-weight: 400;
@@ -4617,6 +4762,7 @@ body.mgr-area .site-head {
 .jslot[data-st="paid"] { --st: #2f9e5b; }
 .jslot[data-st="owes"] { --st: #d9534f; }
 .jslot[data-st="loan"] { --st: #e0a526; }
+.jslot[data-st="lent"] { --st: #5ba5d1; }
 
 .jslot .js-kit {
   position: absolute;
@@ -4712,6 +4858,7 @@ body.mgr-area .site-head {
 .jkey [data-st="paid"]::before { background: #2f9e5b; }
 .jkey [data-st="owes"]::before { background: #d9534f; }
 .jkey [data-st="loan"]::before { background: #e0a526; }
+.jkey [data-st="lent"]::before { background: #5ba5d1; }
 
 /* Jerseys: a board of the numbers 1 to 99 for each jersey */
 .nboards {
@@ -6776,6 +6923,13 @@ tr.flash td {
   color: var(--ink);
 }
 
+.jslot[data-st="lent"] .js-st {
+  background: none;
+  border-color: #5ba5d1;
+  border-style: dashed;
+  color: var(--ink);
+}
+
 /* The key above the list uses the same three looks. */
 .jkey [data-st]::before {
   border: 1px solid transparent;
@@ -6793,6 +6947,11 @@ tr.flash td {
 .jkey [data-st="loan"]::before {
   background: none;
   border-color: #e0a526;
+}
+
+.jkey [data-st="lent"]::before {
+  background: none;
+  border: 1px dashed #5ba5d1;
 }
 
 /* Menu button: when the menu is open, two crossed hockey sticks take the place of the three bars. */
@@ -7292,6 +7451,20 @@ form.sync {
   cursor: pointer;
 }
 
+/* A Jersey that a Player lends to the team: a dashed border, and the owner's last name. */
+.subj.lent {
+  border-style: dashed;
+  border-color: #5ba5d1;
+}
+
+.subj .owner {
+  max-width: 7em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--frost);
+}
+
 .subj b {
   font: italic 800 22px/1 var(--display);
 }
@@ -7329,16 +7502,15 @@ form.sync {
   position: relative;
 }
 
+/* A number with 2 or more Jerseys gets the same asterisk as a shared number in the Player list. */
 .nb-grid span.two::after,
 .nb-key .nb-two::before {
-  content: "";
+  content: "*";
   position: absolute;
-  top: 2px;
+  top: 1px;
   right: 2px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #f5c542;
+  font: 800 13px/1 var(--body);
+  color: #f5c542;
 }
 
 .nb-key span {
@@ -7363,10 +7535,10 @@ form.sync {
 }
 
 .nb-key .nb-two::before {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #f5c542;
+  width: auto;
+  height: auto;
+  background: none;
+  font: 800 16px/1 var(--body);
 }
 
 .js-shared {
@@ -7398,4 +7570,243 @@ form.sync {
   to {
     box-shadow: 0 0 0 3px transparent;
   }
+}
+
+/* Manager Notice: the message and the link take the free width of the row. */
+.notice-form .wide {
+  flex: 1 1 320px;
+}
+
+.notice-form .wide input {
+  width: 100%;
+}
+
+
+/* Roster on a phone: two Players in a row. The Jerseys behind peek out less, and an open stack fans out inside the
+   Player's own column, so it does not cover the Players beside it. The chip row always takes its height. */
+@media (max-width: 760px) {
+  .lines,
+  .lines[style] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lines .skater:nth-child(-n + 3),
+  .lines[style*="2"] .skater:nth-child(3) {
+    border-top: 1px solid var(--rule);
+  }
+
+  .lines .skater:nth-child(-n + 2) {
+    border-top: 0;
+  }
+
+  .jstack {
+    width: min(132px, 78%);
+  }
+
+  .jstack .jcard {
+    transform: translateX(calc(var(--x) * 0.55)) rotate(calc(var(--r) * 0.6)) scale(var(--s));
+  }
+
+  .skater:focus-visible .jstack:not([data-n="1"]) .jcard,
+  .jstack.open .jcard {
+    transform: translateX(calc(var(--x) * 2.5)) rotate(calc(var(--r) * 1.2)) scale(var(--s));
+  }
+
+  .jchips {
+    min-height: 9px;
+  }
+}
+
+
+/* ---------- Several Notices: one row for each Notice ---------- */
+/* The card and the toast show the lead row only. "+N more" opens the list. */
+:root:not([data-nview="side"]) .notice .nrow + .nrow {
+  display: none;
+}
+
+.notice .nmore {
+  border: 1px solid rgb(255 255 255 / 0.55);
+  background: rgb(0 0 0 / 0.18);
+  color: inherit;
+  padding: 3px 9px;
+  font: 700 12px/1.2 var(--body);
+  cursor: pointer;
+  clip-path: none;
+  box-shadow: none;
+}
+
+:root[data-nview="side"] .notice .nmore {
+  display: none;
+}
+
+/* The list in the side panel: a row for each Notice, the most important first, with a line between rows. */
+:root[data-nview="side"] .notice .nrow + .nrow {
+  border-top: 1px solid rgb(255 255 255 / 0.22);
+}
+
+:root[data-nview="side"] .notice {
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+}
+
+/* Each row has the accent colour and the icon of its own kind. */
+.notice .nrow[data-kind="recap"],
+.notice .nrow[data-kind="short"] {
+  --n-acc: var(--accent);
+  --n-on: #0d1930;
+}
+
+.notice .nrow[data-kind="event"] {
+  --n-acc: #3fb27f;
+  --n-on: #0d1930;
+}
+
+.notice .nrow[data-kind="change"] {
+  --n-acc: #e0a526;
+  --n-on: #0d1930;
+}
+
+.notice .nrow[data-kind="cancel"] {
+  --n-acc: #d9534f;
+  --n-on: #ffffff;
+}
+
+:root .notice .nrow[data-kind] .nicon::before {
+  content: "i";
+  font-size: 18px;
+}
+
+:root .notice .nrow[data-kind="event"] .nicon::before {
+  content: "★";
+  font-size: 16px;
+}
+
+:root .notice .nrow[data-kind="change"] .nicon::before {
+  content: "!";
+}
+
+:root .notice .nrow[data-kind="cancel"] .nicon::before {
+  content: "×";
+  font-size: 22px;
+}
+
+/* The Manager list uses the same colours for its tags. */
+.ntag-mini {
+  background: var(--accent);
+  color: #0d1930;
+}
+
+.ntag-mini[data-kind="event"] {
+  background: #3fb27f;
+}
+
+.ntag-mini[data-kind="change"] {
+  background: #e0a526;
+}
+
+.ntag-mini[data-kind="cancel"] {
+  background: #d9534f;
+  color: #ffffff;
+}
+
+/* A viewed Notice in the list is quieter. */
+:root[data-nview="side"] .notice .nrow[data-read="true"] {
+  opacity: 0.75;
+}
+
+/* Bell and side tab: with more than one Notice, the bell shows the count. */
+.nbell[data-count]:not([data-count=""])::after {
+  content: attr(data-count);
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #f5c542;
+  color: #0d1930;
+  font: 800 10px/16px var(--body);
+  text-align: center;
+}
+
+.nbell {
+  position: relative;
+}
+
+/* Manager Notice page: the list of Notices. */
+.ntag-mini {
+  display: inline-block;
+  padding: 3px 8px;
+  font: italic 800 12px/1 var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Side tab: with more than one Notice, a count takes the place of the dot. */
+.nside-tab[data-count]:not([data-count=""]) .nst-dot {
+  display: none;
+}
+
+.nside-tab[data-count]:not([data-count=""])::before {
+  content: attr(data-count);
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #0d1930;
+  color: #ffffff;
+  font: 800 11px/1 var(--body);
+  writing-mode: horizontal-tb;
+}
+
+:root[data-nread="true"] .nside-tab[data-count]:not([data-count=""])::before {
+  opacity: 0.6;
+}
+
+/* Side tab: a bell icon with a count, as in most apps. No visible text: the label is for screen readers. */
+:root[data-nview="side"][data-notice="info"] .nside-tab,
+:root[data-nview="side"][data-notice="alert"] .nside-tab {
+  position: fixed;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 8px 0 0 8px;
+}
+
+.nside-tab .nst-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.nside-tab .nst-bell {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+/* The unread dot and the count sit on the top-left corner of the tab. */
+.nside-tab .nst-dot {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  width: 9px;
+  height: 9px;
+  box-shadow: 0 0 0 2px var(--n-acc);
+}
+
+.nside-tab[data-count]:not([data-count=""])::before {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 20px;
+  height: 20px;
+  box-shadow: 0 0 0 2px var(--bg, #0d1930);
 }

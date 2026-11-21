@@ -2,7 +2,7 @@
 // The team ledger: each Charge, Payment, Income, League Fee, and Expense, with the Team Fund and the Balances.
 import Manager from "../../layouts/Manager.astro";
 import { listLeagueSeasons, listPlayers } from "../../lib/db";
-import { cents, count, date, dollars, text } from "../../lib/forms";
+import { accounting, cents, count, date, dollars, text } from "../../lib/forms";
 import { leagueSeasonLabel, shortDate, utahTime } from "../../lib/game-format";
 import {
   balances,
@@ -90,7 +90,7 @@ const filterBalance = playerFilter ? (balances(fees, entries, seasonFilter || un
   {error && <p class="error" role="alert">{error}</p>}
 
   <div class="card strip team plain money" style="--n:3">
-    <div class="key"><span class="label">Team Fund</span><b>{dollars(fund)}</b></div>
+    <div class="key"><span class="label">Team Fund</span><b class:list={["fund-amt", { neg: fund < 0 }]}>{accounting(fund)}</b></div>
     <div><span class="label">Owed by Players</span><b>{dollars(totals.owed)}</b></div>
     <div>
       <span class="label">Players paid ahead <small>Credit for later fees</small></span><b>{dollars(totals.credit)}</b>
@@ -213,8 +213,8 @@ const filterBalance = playerFilter ? (balances(fees, entries, seasonFilter || un
                     <td class="muted wide-only">{entry.leagueSeasonId ? seasonName.get(entry.leagueSeasonId) : "–"}</td>
                     <td class="n">{entry.kind === "charge" ? dollars(entry.amount) : <span class="muted">–</span>}</td>
                     <td class="n">{entry.kind === "payment" ? dollars(entry.amount) : <span class="muted">–</span>}</td>
-                    <td class:list={["n", "bal", change < 0 ? "owes" : change > 0 ? "credit" : ""]}>
-                      {change === 0 ? <span class="muted">–</span> : `${change > 0 ? "+" : "-"}${dollars(Math.abs(change))}`}
+                    <td class:list={["n", "fund-amt", { neg: change < 0 }]}>
+                      {change === 0 ? <span class="muted">–</span> : accounting(change)}
                     </td>
                     <td class="n tx-cell">
                       <button

@@ -55,6 +55,7 @@ Each "not verified" item is a fact that nobody checked against a primary source.
 - **People:** a table on the site matches each old player to an HHG person. Troy reviews it. The site does not modify HHG data.
 - **HHG:** HHG gets no Ice Pak step. HHG writes one HHG Game File for each game, and the Import command in this repo reads it.
 - **HHG Import for now:** until HHG writes the HHG Game File, `site/scripts/hhg_import.py` reads the HHG database and `youtube_upload.json` on the NAS, read-only. Troy selected this on 2026-11-18. A video is on the site when YouTube shows it to anyone.
+- **Advanced stats:** HHG plans to record +/- (the skaters on the ice for each goal), shots, shot locations, xGF and xGA, controlled entries, and more. The site records none of them itself: the Import stores what the HHG Game File has. Troy decided this on 2026-11-20.
 - **Games with no video:** HHG does not handle them. The Calendar Feed creates the Game, and a Manager enters the Box Score.
 - **Leagues:** the team played in three Leagues. Troy confirmed them on 2026-11-16:
   - **MIC:** the adult league of Mammoth Ice Center, https://mammothicecenter.com/adult-league.
@@ -101,6 +102,11 @@ Each "not verified" item is a fact that nobody checked against a primary source.
 - **Roster Builder:** the Roster Answers are full-time, part-time, sub only, and out. A Manager sets answers on a board; this is the main path. Players can also answer on the Team Page. The builder shows the count against a Target Count by position, the fee at that count, and a chase message to paste into BenchApp. The site sends no messages.
 - **Jerseys:** for each player, the number, the size, and "has it" and "paid" for each Kit.
 - **Team Fund:** a ledger of income and expenses. The Team Page shows the balance, and only Managers see the lines.
+- **Notices:** a Manager adds, edits, and removes Notices: a time change, a cancellation, or a team event. Recap and Short Notices are automatic, from the YouTube channel. A Recap Notice shows until the next Game starts or a newer Recap is posted. The Short Notice is for the newest Short only: it shows until the next Game starts or the next Short goes out. On a first visit, only the most important new Notice pops up, with the count of the others; the side tab or the bell opens the list. Troy confirmed this in the mockup on 2026-11-20.
+- **Overview:** the Manager landing page: the next Game, the money totals, the active Notices, and the items that need attention. The Ice Pak logo goes to the public homepage on every page.
+- **Lineup (planned):** a page that proposes the lines for one Game from the Players who are in. It uses the positions, the HHG stats, and a Player Rating. Only Managers see a lineup; the public Game page does not show it. Troy decided this on 2026-11-20.
+- **Player Rating:** a rating of each Player for the Lineup. Only Managers see it. The public site never shows it.
+- **Games, Opponents, and Rinks (planned):** a Manager page for each. Games: add and edit a Game, the final score, the Box Score, and the Scoresheet. Opponents: the name, the logo, and the colours. Rinks: the name and the address.
 
 ## Fees
 

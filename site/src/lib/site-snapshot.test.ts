@@ -23,11 +23,15 @@ function game(id: number, startsAt: string): GameRow {
     headline: "",
     recapUrl: "",
     recapImage: "",
+    recapPostedAt: null,
   };
 }
 
+let nextGoalId = 0;
 function goal(gameId: number, period: number, scorerId: number | null, extra: Partial<GoalRow> = {}): GoalRow {
+  nextGoalId += 1;
   return {
+    id: nextGoalId,
     gameId,
     team: scorerId === null ? "opponent" : "ice-pak",
     period,
@@ -37,6 +41,7 @@ function goal(gameId: number, period: number, scorerId: number | null, extra: Pa
     assist2Id: null,
     videoUrl: "",
     videoIsShort: 0,
+    videoPostedAt: null,
     ...extra,
   };
 }
@@ -61,6 +66,12 @@ const rows: SnapshotRows = {
   players: [{ id: 7, firstName: "Troy", lastName: "Johnson", position: null, number: 57 }],
   rosters: [{ leagueSeasonId: 1, playerId: 10, isGoalie: 1 }],
   leagueSeasons: [{ id: 1, name: "MIC Summer '26", league: "MIC", startsOn: "2026-07-28" }],
+  jerseys: [
+    { playerId: 7, kit: "third", number: 75 },
+    { playerId: 7, kit: "home", number: 57 },
+  ],
+  notices: [],
+  noticeHidden: [],
 };
 
 describe("siteData", () => {
@@ -77,6 +88,14 @@ describe("siteData", () => {
     expect(site.games[0].shootout).toBe(false);
     expect(site.stats.gamePlayers[1].isGoalie).toBe(true);
     expect(site.rosters[0].isGoalie).toBe(true);
+  });
+
+  it("gives the Jerseys of each Player in the Kit order", () => {
+    expect(site.jerseys.get(7)).toEqual([
+      { kit: "home", number: 57 },
+      { kit: "third", number: 75 },
+    ]);
+    expect(site.jerseys.has(10)).toBe(false);
   });
 
   it("gives the Box Score of one Game", () => {

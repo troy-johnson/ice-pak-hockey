@@ -50,6 +50,7 @@ if (Astro.request.method === "POST") {
 
 const [players, jerseys] = await Promise.all([listPlayers(), listJerseys()]);
 const name = new Map(players.map((player) => [player.id, `${player.firstName} ${player.lastName}`]));
+const lastName = new Map(players.map((player) => [player.id, player.lastName]));
 const byName = (a: { lastName: string; firstName: string }, b: { lastName: string; firstName: string }) =>
   a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
 
@@ -68,9 +69,24 @@ const holders = Object.fromEntries(KITS.map((kit) => [kit, new Map<number, strin
 for (const jersey of jerseys) {
   if (jersey.number === null) continue;
   const list = holders[jersey.kit].get(jersey.number) ?? [];
-  list.push(jersey.playerId === null ? "Sub Jersey" : (name.get(jersey.playerId) ?? "Unknown player"));
+  list.push(
+    jersey.playerId === null
+      ? "Sub Jersey"
+      : `${name.get(jersey.playerId) ?? "Unknown player"}${jersey.status === "lent" ? " (lent to team)" : ""}`,
+  );
   holders[jersey.kit].set(jersey.number, list);
 }
+// The numbers of each Kit that the team carries: a Sub Jersey, or a Jersey that a Player lends to the team.
+const teamNumbers = Object.fromEntries(
+  KITS.map((kit) => [
+    kit,
+    new Set(
+      jerseys
+        .filter((jersey) => jersey.kit === kit && jersey.number !== null && (jersey.playerId === null || jersey.status === "lent"))
+        .map((jersey) => jersey.number!),
+    ),
+  ]),
+) as Record<Kit, Set<number>>;
 // The Number list of the form: each number with the holders on each Kit.
 const holderText = Object.fromEntries(
   KITS.map((kit) => [kit, Object.fromEntries([...holders[kit]].map(([number, list]) => [number, list.join(", ")]))]),
@@ -78,7 +94,8 @@ const holderText = Object.fromEntries(
 
 const stats = {
   out: playerJerseys.length,
-  owned: playerJerseys.filter((jersey) => jersey.status === "paid" || jersey.status === "owes").length,
+  owned: playerJerseys.filter((jersey) => jersey.status === "paid" || jersey.status === "owes" || jersey.status === "lent").length,
+  lent: playerJerseys.filter((jersey) => jersey.status === "lent").length,
   loan: playerJerseys.filter((jersey) => jersey.status === "loan").length,
   owes: playerJerseys.filter((jersey) => jersey.status === "owes").length,
   sub: subJerseys.length,
@@ -103,12 +120,13 @@ const sortedPlayers = [...players].sort(byName);
 
   {error && <p class="error" role="alert">{error}</p>}
 
-  <div class="card strip team plain" style="--n:5">
+  <div class="card strip team plain" style="--n:6">
     <div><span class="label">Player Jerseys</span><b>{stats.out}</b></div>
     <div><span class="label">Owned</span><b>{stats.owned}</b></div>
     <div><span class="label">On loan</span><b>{stats.loan}</b></div>
     <div class="key"><span class="label">Not paid</span><b>{stats.owes}</b></div>
     <div><span class="label">Sub Jerseys</span><b>{stats.sub}</b></div>
+    <div><span class="label">Lent to team</span><b>{stats.lent}</b></div>
   </div>
 
   <div class="modal" id="jersey" hidden role="dialog" aria-modal="true" aria-labelledby="aj-title">
@@ -162,12 +180,16 @@ const sortedPlayers = [...players].sort(byName);
   <section>
     <div class="sec-head">
       <h2>Sub Jerseys</h2>
-      <span class="muted">The team carries these to the games for a Sub or a Player who forgot a Jersey.</span>
+      <span class="muted">The team carries these to the games for a Sub or a Player who forgot a Jersey. A Jersey lent to the team shows its owner.</span>
     </div>
     <div class="subj-kits">
       {
         KITS.map((kit) => {
-          const list = subJerseys.filter((jersey) => jersey.kit === kit);
+          // The Sub Jerseys, then the Jerseys that Players lend to the team.
+          const list = [
+            ...subJerseys.filter((jersey) => jersey.kit === kit),
+            ...playerJerseys.filter((jersey) => jersey.kit === kit && jersey.status === "lent"),
+          ];
           return (
             <div class="card subj-kit">
               <div class="nb-head">
@@ -179,14 +201,19 @@ const sortedPlayers = [...players].sort(byName);
                 {list.map((jersey) => (
                   <button
                     type="button"
-                    class="subj"
+                    class:list={["subj", { lent: jersey.playerId !== null }]}
                     data-jump={jersey.number === null ? undefined : `${kit}-${jersey.number}`}
                     data-open="jersey"
                     data-fill={fillOf(jersey)}
-                    aria-label={`${KIT_LABELS[kit]} Sub Jersey, number ${jersey.number ?? "none"}, size ${jersey.size}. Change it`}
+                    aria-label={
+                      jersey.playerId === null
+                        ? `${KIT_LABELS[kit]} Sub Jersey, number ${jersey.number ?? "none"}, size ${jersey.size}. Change it`
+                        : `${KIT_LABELS[kit]} Jersey lent to the team by ${name.get(jersey.playerId) ?? "a Player"}, number ${jersey.number ?? "none"}, size ${jersey.size}. Change it`
+                    }
                   >
                     <b>{jersey.number ?? "–"}</b>
                     <small>{jersey.size}</small>
+                    {jersey.playerId !== null && <small class="owner">{lastName.get(jersey.playerId) ?? "Lent"}</small>}
                   </button>
                 ))}
                 <button
@@ -294,13 +321,13 @@ const sortedPlayers = [...players].sort(byName);
         </div>
       )
     }
-    <p class="muted small">On loan: the team owns the jersey, and the Player gives it back at the end of the season. *: another Jersey of this Kit has the same number. The Numbers board below shows who.</p>
+    <p class="muted small">On loan: the team owns the jersey, and the Player gives it back at the end of the season. Lent to team: the Player owns the jersey, and the team uses it like a Sub Jersey. *: another Jersey of this Kit has the same number. The Numbers board below shows who.</p>
   </section>
 
   <section>
     <div class="sec-head">
       <h2>Numbers</h2>
-      <span class="jkey nb-key"><span class="nb-player">Player</span><span class="nb-sub">Sub Jersey</span><span class="nb-two">2 or more Jerseys</span></span>
+      <span class="jkey nb-key"><span class="nb-player">Player</span><span class="nb-sub">Sub Jersey or lent to team</span><span class="nb-two">2 or more Jerseys</span></span>
     </div>
     <div class="nboards">
       {
@@ -317,7 +344,7 @@ const sortedPlayers = [...players].sort(byName);
                 return (
                   <span
                     data-no={number}
-                    class:list={{ taken: list.length > 0, sub: list.length === 1 && list[0] === "Sub Jersey", two: list.length > 1 }}
+                    class:list={{ taken: list.length > 0, sub: list.length === 1 && teamNumbers[kit].has(number), two: list.length > 1 }}
                     title={list.length ? list.join(", ") : undefined}
                   >
                     {number}

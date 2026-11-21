@@ -11,13 +11,13 @@
 </head>
 <body class="mgr-area">
 <div class="sticky">
-<div class="admin-strip" data-auth="in"><div class="wrap"><span class="who-mgr">Signed in as a Manager</span><a href="manager.html">Players</a><a href="manager-season.html">Seasons</a><a href="manager-jerseys.html">Jerseys</a><a href="#" data-signout>Sign out</a></div></div>
+<div class="admin-strip" data-auth="in"><div class="wrap"><span class="who-mgr">Signed in as a Manager</span><a href="manager-home.html">Overview</a><a href="manager.html">Players</a><a href="manager-season.html">Seasons</a><a href="manager-jerseys.html">Jerseys</a><a href="manager-notice.html">Notice</a><a href="#" data-signout>Sign out</a></div></div>
 <header class="site-head"><div class="wrap">
-  <a class="brand" href="manager.html"><img class="crest-home" src="img/crest-home.png" alt=""><img class="crest-away" src="img/crest-away.png" alt=""><img class="crest-third" src="img/crest-third.svg" alt=""><span>Ice Pak</span><span class="mgr-badge">Manager</span></a>
-  <nav aria-label="Main"><a href="manager.html">Players</a><a href="manager-season.html" aria-current="page">Seasons</a><a href="manager-ledger.html">Ledger</a><a href="manager-jerseys.html">Jerseys</a><a href="home.html">Public site</a></nav>
+  <a class="brand" href="home.html"><img class="crest-home" src="img/crest-home.png" alt=""><img class="crest-away" src="img/crest-away.png" alt=""><img class="crest-third" src="img/crest-third.svg" alt=""><span>Ice Pak</span><span class="mgr-badge">Manager</span></a>
+  <nav aria-label="Main"><a href="manager-home.html">Overview</a><a href="manager.html">Players</a><a href="manager-season.html" aria-current="page">Seasons</a><a href="manager-ledger.html">Ledger</a><a href="manager-jerseys.html">Jerseys</a><a href="manager-notice.html">Notice</a><a href="home.html">Public site</a></nav>
   
   <div class="mgr-dd" data-auth="in"><button type="button" class="mgr-link mgr-dd-btn" aria-expanded="false" aria-haspopup="true" aria-controls="mgr-dd-menu"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M3 5V3.5a3 3 0 0 1 5.8-1.1l-1.4.6A1.5 1.5 0 0 0 4.5 3.5V5H10v7H2V5z"/></svg><span>Managers</span><span class="acct-caret" aria-hidden="true">▾</span></button>
-    <div class="acct-menu" id="mgr-dd-menu" hidden><span class="acct-head">Signed in as a Manager</span><a href="manager.html">Players</a><a href="manager-season.html">Seasons</a><a href="manager-ledger.html">Ledger</a><a href="manager-jerseys.html">Jerseys</a><a href="home.html">Public site</a><a href="#" data-signout>Sign out</a></div></div>
+    <div class="acct-menu" id="mgr-dd-menu" hidden><span class="acct-head">Signed in as a Manager</span><a href="manager-home.html">Overview</a><a href="manager.html">Players</a><a href="manager-season.html">Seasons</a><a href="manager-ledger.html">Ledger</a><a href="manager-jerseys.html">Jerseys</a><a href="manager-notice.html">Notice</a><a href="home.html">Public site</a><a href="#" data-signout>Sign out</a></div></div>
   <div class="switch" role="group" aria-label="Theme">
     <button type="button" data-theme-choice="home"><i class="kit-chip home"></i><span>Home</span></button>
     <button type="button" data-theme-choice="away"><i class="kit-chip away"></i><span>Away</span></button>
@@ -32,19 +32,19 @@
     </ul>
   </div>
   <div class="acct" data-auth="in"><button type="button" class="acct-btn" aria-expanded="false" aria-haspopup="true" aria-controls="acct-menu"><span class="acct-av" aria-hidden="true">M</span><span class="acct-name">Manager</span><span class="acct-caret" aria-hidden="true">▾</span></button>
-    <div class="acct-menu" id="acct-menu" hidden><span class="acct-head">Signed in as a Manager</span><a href="manager.html">Players</a><a href="manager-season.html">Seasons</a><a href="manager-ledger.html">Ledger</a><a href="manager-jerseys.html">Jerseys</a><a href="home.html">Public site</a><a href="#" data-signout>Sign out</a></div></div>
+    <div class="acct-menu" id="acct-menu" hidden><span class="acct-head">Signed in as a Manager</span><a href="manager-home.html">Overview</a><a href="manager.html">Players</a><a href="manager-season.html">Seasons</a><a href="manager-ledger.html">Ledger</a><a href="manager-jerseys.html">Jerseys</a><a href="manager-notice.html">Notice</a><a href="home.html">Public site</a><a href="#" data-signout>Sign out</a></div></div>
   <button type="button" class="nbell" aria-expanded="false" aria-controls="notice" aria-label="Notice"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7v4.2L3.3 16.6A1 1 0 0 0 4.2 18h15.6a1 1 0 0 0 .9-1.4L19 13.2V9a7 7 0 0 0-7-7zm-2.8 17.5a3 3 0 0 0 5.6 0z"/></svg><span class="nb-dot" aria-hidden="true"></span></button>
   <button type="button" class="menu-btn" aria-expanded="false" aria-controls="menu"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><svg class="sticks" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 2.5 L15.4 17.8" /><path d="M19.5 2.5 L8.6 17.8" /><path class="blade" d="M15 17.6 Q16 19.4 18.2 19.4 L21.6 19.4" /><path class="blade" d="M9 17.6 Q8 19.4 5.8 19.4 L2.4 19.4" /><ellipse class="puck" cx="12" cy="19.1" rx="2.7" ry="1.65" /></svg></span><span class="mb-text">Menu</span></button>
 </div></header>
 <div class="mmenu" id="menu" hidden>
-  <nav aria-label="Menu"><a href="manager.html">Players</a><a href="manager-season.html" aria-current="page">Seasons</a><a href="manager-ledger.html">Ledger</a><a href="manager-jerseys.html">Jerseys</a><a href="home.html">Public site</a></nav>
+  <nav aria-label="Menu"><a href="manager-home.html">Overview</a><a href="manager.html">Players</a><a href="manager-season.html" aria-current="page">Seasons</a><a href="manager-ledger.html">Ledger</a><a href="manager-jerseys.html">Jerseys</a><a href="manager-notice.html">Notice</a><a href="home.html">Public site</a></nav>
   <div class="mm-theme" role="group" aria-label="Theme"><span class="label">Theme</span>
     <button type="button" data-theme-choice="home"><i class="kit-chip home"></i>Home</button>
     <button type="button" data-theme-choice="away"><i class="kit-chip away"></i>Away</button>
     <button type="button" data-theme-choice="third"><i class="kit-chip third"></i>Heritage</button>
   </div>
   
-  <div class="mm-acct" data-auth="in"><span class="label">Manager</span><a href="manager.html">Players</a><a href="manager-season.html">Seasons</a><a href="manager-ledger.html">Ledger</a><a href="manager-jerseys.html">Jerseys</a><a href="home.html">Public site</a><a href="#" data-signout>Sign out</a></div>
+  <div class="mm-acct" data-auth="in"><span class="label">Manager</span><a href="manager-home.html">Overview</a><a href="manager.html">Players</a><a href="manager-season.html">Seasons</a><a href="manager-ledger.html">Ledger</a><a href="manager-jerseys.html">Jerseys</a><a href="manager-notice.html">Notice</a><a href="home.html">Public site</a><a href="#" data-signout>Sign out</a></div>
 </div>
 <button type="button" class="nside-tab" aria-expanded="false" aria-controls="notice"><span class="nst-dot" aria-hidden="true"></span><span class="nst-text">Notice</span></button><div class="notice" id="notice" role="status" data-notice-bar><div class="wrap"><span class="nicon" aria-hidden="true"></span><span class="nbody"><span class="ntag"></span><span class="ntext"></span></span><a class="nlink" href="schedule.html"></a><button type="button" class="nclose" aria-label="Close the notice">×</button></div></div>
 </div><div class="band gate" data-auth="out"><div class="wrap"><p class="crumbs">Managers</p><h1>Manager sign-in</h1></div></div>
@@ -55,7 +55,7 @@
   <button type="submit" class="button">Continue</button>
   <p class="muted small">Not a Manager? <a href="home.html">Go back to the site</a>.</p>
 </form></main><div class="band" data-auth="in"><div class="wrap">
-<p class="crumbs"><a href="manager.html">Manager</a> / Seasons</p>
+<p class="crumbs"><a href="manager-home.html">Manager</a> / Seasons</p>
 <div class="title-row"><h1>Mammoth Winter '27</h1></div>
 <p class="muted">Mammoth Ice Center · Sundays · Starts Sun, Jan 4, 2027</p>
 </div></div>

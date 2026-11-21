@@ -46,7 +46,10 @@ const boards = current
     return { league: leagueLabel(game.league), season: seasonLabel(game.leagueSeason), lines };
   })
   .filter((board) => board.lines.length > 0);
-const shorts = (box?.goals ?? []).filter((goal) => goal.team === "ice-pak" && goal.videoIsShort).slice(0, 3);
+// The Shorts: the newest Game with an Ice Pak Short. A new Recap can come out before the Shorts of its Game.
+const iceShorts = (gameId: number) => site.boxScore(gameId).goals.filter((goal) => goal.team === "ice-pak" && goal.videoIsShort);
+const shortsGame = past.findLast((game) => game.shortCount > 0 && iceShorts(game.id).length > 0);
+const shorts = shortsGame ? iceShorts(shortsGame.id).slice(0, 3) : [];
 const recapImage = latest?.recapUrl ? videoImage(latest.recapUrl, latest.recapImage) : null;
 const recapId = latest?.recapUrl ? youtubeId(latest.recapUrl) : null;
 const nameOf = (playerId: number | null) => {
@@ -81,7 +84,7 @@ const monthDay = (startsAt: string) => longDate(startsAt).split(", ")[1];
               <h1>{headline(latest)}</h1>
               <ScoreBug game={latest} large />
               <a class="text-link" href={`/games/${latest.id}`}>
-                {shorts.length ? "Box Score and Shorts" : "Box Score"}
+                {latest && iceShorts(latest.id).length ? "Box Score and Shorts" : "Box Score"}
               </a>
             </div>
           </div>
@@ -94,13 +97,13 @@ const monthDay = (startsAt: string) => longDate(startsAt).split(", ")[1];
 
   <div class="two-col">
     {
-      shorts.length > 0 && latest ? (
+      shorts.length > 0 && shortsGame ? (
         <section>
           <div class="sec-head">
             <h2>Shorts</h2>
-            <a class="sec-sub" href={`/games/${latest.id}`}>
-              <OppMark opponent={latest.opponent} chip={false} />
-              {versus(latest.side)} {opponentName(latest.opponent)} · {monthDay(latest.startsAt)}
+            <a class="sec-sub" href={`/games/${shortsGame.id}`}>
+              <OppMark opponent={shortsGame.opponent} chip={false} />
+              {versus(shortsGame.side)} {opponentName(shortsGame.opponent)} · {monthDay(shortsGame.startsAt)}
             </a>
           </div>
           <div class="shorts three">

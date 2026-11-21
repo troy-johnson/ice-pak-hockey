@@ -6,7 +6,7 @@ import { env } from "cloudflare:workers";
 import type { GameSummary } from "./game-format";
 import { SNAPSHOT_FORMAT, siteData, type SiteData, type SnapshotRows } from "./site-snapshot";
 
-export type { BoxGoal, BoxPenalty, PlayerGoal, PublicLeagueSeason, PublicPlayer, RosterEntry } from "./site-snapshot";
+export type { BoxGoal, BoxPenalty, PlayerGoal, PublicJersey, PublicLeagueSeason, PublicPlayer, RosterEntry } from "./site-snapshot";
 
 /** The reads of the snapshot rows. A D1 batch is one transaction, so the version and the rows agree. */
 const SOURCE_READS: Record<keyof SnapshotRows, string> = {
@@ -16,15 +16,16 @@ const SOURCE_READS: Record<keyof SnapshotRows, string> = {
                  rinks.name AS rink, ice_pak_side AS side, ice_pak_score AS icePakScore,
                  opponent_score AS opponentScore, ice_pak_shots AS icePakShots,
                  opponent_shots AS opponentShots, shootout, headline, recap_url AS recapUrl,
-                 recap_image AS recapImage
+                 recap_image AS recapImage, recap_posted_at AS recapPostedAt
           FROM games
           JOIN league_seasons ON league_seasons.id = league_season_id
           JOIN leagues ON leagues.id = league_seasons.league_id
           LEFT JOIN opponents ON opponents.id = opponent_id
           LEFT JOIN rinks ON rinks.id = rink_id
           ORDER BY starts_at, games.id`,
-  goals: `SELECT game_id AS gameId, team, period, clock, scorer_id AS scorerId, assist_1_id AS assist1Id,
-                 assist_2_id AS assist2Id, video_url AS videoUrl, video_is_short AS videoIsShort
+  goals: `SELECT id, game_id AS gameId, team, period, clock, scorer_id AS scorerId, assist_1_id AS assist1Id,
+                 assist_2_id AS assist2Id, video_url AS videoUrl, video_is_short AS videoIsShort,
+                 video_posted_at AS videoPostedAt
           FROM goals ORDER BY game_id, period, id`,
   penalties: `SELECT game_id AS gameId, team, period, clock, player_id AS playerId, infraction, minutes
               FROM penalties ORDER BY game_id, period, id`,
@@ -35,6 +36,10 @@ const SOURCE_READS: Record<keyof SnapshotRows, string> = {
   leagueSeasons: `SELECT league_seasons.id, league_seasons.name, leagues.short_name AS league, starts_on AS startsOn
                   FROM league_seasons JOIN leagues ON leagues.id = league_id
                   ORDER BY starts_on IS NOT NULL, starts_on DESC, league_seasons.id DESC`,
+  jerseys: "SELECT player_id AS playerId, kit, number FROM jerseys WHERE player_id IS NOT NULL",
+  notices: `SELECT id, kind, text, link_text AS linkText, link_url AS linkUrl, ends_on AS endsOn, version
+            FROM notices ORDER BY id`,
+  noticeHidden: "SELECT key FROM notice_hidden",
 };
 
 interface StoredSnapshot {

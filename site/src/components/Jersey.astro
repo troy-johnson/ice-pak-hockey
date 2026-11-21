@@ -1,11 +1,13 @@
 ---
-// The back of the jersey of the Theme, with the number of the Player. The page needs JerseyKits once.
+// The back of a jersey, with the number of the Player. With no kit, it is the jersey of the Theme.
+// With a kit, it is that Kit in each Theme. The page needs JerseyKits once.
 import { jerseyArt } from "./jersey-art";
 
 interface Props {
   number: number | null;
+  kit?: "home" | "away" | "third";
 }
-const { number } = Astro.props;
+const { number, kit: only } = Astro.props;
 
 type Spec = (typeof jerseyArt.kits)[keyof typeof jerseyArt.kits]["back"];
 type Font = { gap: number; digits: Record<string, { w: number; d: string }> };
@@ -46,14 +48,14 @@ function draw(spec: Spec, at: readonly number[], where: "back" | "left" | "right
   );
 }
 
-const kits = Object.entries(jerseyArt.kits).map(([name, kit]) => ({
+const kits = Object.entries(jerseyArt.kits).filter(([name]) => !only || name === only).map(([name, kit]) => ({
   name,
   back: draw(kit.back, kit.back.at[0], "back"),
   sleeves: [...draw(kit.sleeve, kit.sleeve.at[0], "left"), ...draw(kit.sleeve, kit.sleeve.at[1], "right")],
 }));
 ---
 
-<svg class="jersey" viewBox={jerseyArt.viewBox} aria-hidden="true">
+<svg class:list={["jersey", { fixed: only }]} viewBox={jerseyArt.viewBox} aria-hidden="true">
   {
     kits.map((kit) => (
       <g class={`kit-${kit.name}`}>

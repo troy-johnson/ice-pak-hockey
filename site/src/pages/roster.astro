@@ -4,7 +4,7 @@ import JerseyKits from "../components/JerseyKits.astro";
 import Base from "../layouts/Base.astro";
 import { leagueSeasonLabel, utahTime } from "../lib/game-format";
 import { gamesOf, siteOf, type PublicPlayer } from "../lib/site-data";
-import { played, skaterLines } from "../lib/stats";
+import { played } from "../lib/stats";
 
 export const prerender = false;
 
@@ -17,8 +17,15 @@ const [entries, players, allSeasons, data] = [site.rosters, site.players, site.l
 // The League Seasons with a Roster. The first choice is the newest one that has started.
 const seasons = allSeasons.filter((season) => entries.some((entry) => entry.leagueSeasonId === season.id));
 const started = seasons.find((season) => season.startsOn !== null && season.startsOn <= today) ?? seasons[0];
-const chosen = seasons.find((season) => season.id === Number(Astro.url.searchParams.get("ls"))) ?? started;
-const roster = entries.filter((entry) => entry.leagueSeasonId === chosen?.id);
+// "All time" is every Player on any Roster. A Player who was a goalie on any Roster is with the Goalies.
+const allTime = Astro.url.searchParams.get("ls") === "all";
+const chosen = allTime ? undefined : (seasons.find((season) => season.id === Number(Astro.url.searchParams.get("ls"))) ?? started);
+const everyone = new Map<number, (typeof entries)[number]>();
+for (const entry of entries) {
+  const known = everyone.get(entry.playerId);
+  everyone.set(entry.playerId, known ? { ...known, isGoalie: known.isGoalie || entry.isGoalie } : entry);
+}
+const roster = allTime ? [...everyone.values()] : entries.filter((entry) => entry.leagueSeasonId === chosen?.id);
 
 // The first year of each Player with Ice Pak, from the Games played.
 const firstGame = new Map<number, string>();
@@ -32,6 +39,7 @@ const seasonGames = games.filter((game) => game.leagueSeasonId === chosen?.id &&
 const seasonStart = seasonGames[0]?.startsAt ?? chosen?.startsOn ?? today;
 const since = (player: PublicPlayer) => {
   const first = firstGame.get(player.id);
+  if (allTime) return first ? `Joined ${first.slice(0, 4)}` : "";
   return !first || first >= seasonStart ? "First League Season" : `Joined ${first.slice(0, 4)}`;
 };
 
@@ -46,8 +54,6 @@ const groups = [
 ]
   .map((group) => ({ ...group, list: group.list.map(({ player }) => player).sort(byNumber) }))
   .filter((group) => group.list.length > 0);
-// The list view shows the all-time stats of each Player.
-const career = new Map(skaterLines(played(data, now)).map((line) => [line.playerId, line]));
 const POSITION_NAMES = { forward: "Forward", defense: "Defense", goalie: "Goalie" };
 const listed = groups.flatMap((group) => group.list.map((player) => ({ player, group: group.title })));
 ---
@@ -60,6 +66,9 @@ const listed = groups.flatMap((group) => group.list.map((player) => ({ player, g
         <form method="get">
           <label class="muted">
             <select name="ls" aria-label="League Season" data-submit>
+              <option value="all" selected={allTime}>
+                All time
+              </option>
               {
                 seasons.map((season) => (
                   <option value={season.id} selected={season.id === chosen?.id}>
@@ -76,7 +85,7 @@ const listed = groups.flatMap((group) => group.list.map((player) => ({ player, g
           <button type="button" data-view="list" aria-pressed="false">List</button>
         </div>
         <span class="muted">{members.length} Players</span>
-        {seasonGames.length > 0 && <a class="ghost push" href={`/stats?ls=${chosen?.id}`}>Season Stats</a>}
+        {allTime ? <a class="ghost push" href="/stats">All Stats</a> : seasonGames.length > 0 && <a class="ghost push" href={`/stats?ls=${chosen?.id}`}>Season Stats</a>}
       </div>
     </div>
   </div>
@@ -94,7 +103,31 @@ const listed = groups.flatMap((group) => group.list.map((player) => ({ player, g
         <div class="lines card" style={`--cols:${group.cols}`}>
           {group.list.map((player) => (
             <a class="skater" href={`/players/${player.id}`}>
-              <Jersey number={player.number} />
+              {(() => {
+                // Each Jersey of the Player, stacked, with the Kit of the Theme on top. With no Jersey on the site,
+                // the Jersey of the Theme with the Player's number.
+                const own = site.jerseys.get(player.id) ?? [];
+                return own.length === 0 ? (
+                  <>
+                    <Jersey number={player.number} />
+                    <span class="jchips" aria-hidden="true"></span>
+                  </>
+                ) : (
+                  <>
+                    <span class="jstack" data-n={own.length} data-kits={own.map((jersey) => jersey.kit).join(" ")}>
+                      {own.map((jersey) => (
+                        <span class="jcard" data-kit={jersey.kit}>
+                          <Jersey number={jersey.number} kit={jersey.kit} />
+                        </span>
+                      ))}
+                    </span>
+                    {/* The chip row is always there, so the names line up. */}
+                    <span class="jchips" aria-hidden="true">
+                      {own.length > 1 && own.map((jersey) => <i class:list={["kit-chip", jersey.kit]} />)}
+                    </span>
+                  </>
+                );
+              })()}
               <span class="nm">
                 {player.firstName} {player.lastName}
               </span>
@@ -116,16 +149,11 @@ const listed = groups.flatMap((group) => group.list.map((player) => ({ player, g
                 <th class="n">#</th>
                 <th>Player</th>
                 <th>Position</th>
-                <th class="wide-only">Joined</th>
-                <th class="n">GP</th>
-                <th class="n">G</th>
-                <th class="n">A</th>
-                <th class="n sorted">P</th>
+                <th>Joined</th>
               </tr>
             </thead>
             <tbody>
               {listed.map(({ player, group }) => {
-                const line = career.get(player.id);
                 const first = firstGame.get(player.id);
                 return (
                   <tr>
@@ -136,11 +164,7 @@ const listed = groups.flatMap((group) => group.list.map((player) => ({ player, g
                       </a>
                     </td>
                     <td>{group === "Goalies" ? "Goalie" : player.position ? POSITION_NAMES[player.position] : "Skater"}</td>
-                    <td class="wide-only muted">{first ? first.slice(0, 4) : "–"}</td>
-                    <td class="n">{line?.gamesPlayed ?? 0}</td>
-                    <td class="n">{line?.goals ?? 0}</td>
-                    <td class="n">{line?.assists ?? 0}</td>
-                    <td class="n sorted">{line?.points ?? 0}</td>
+                    <td class="muted">{first ? first.slice(0, 4) : "–"}</td>
                   </tr>
                 );
               })}
@@ -151,4 +175,20 @@ const listed = groups.flatMap((group) => group.list.map((player) => ({ player, g
     )
   }
   {groups.length === 0 && <p class="muted">This League Season has no Roster on the site yet.</p>}
+  <script is:inline>
+    // Touch screens have no hover: a tap on a stack of Jerseys fans it out, and a second tap closes it.
+    // A tap on the name still opens the Player page.
+    (() => {
+      if (!matchMedia("(hover: none)").matches) return;
+      const closeAll = (except) =>
+        document.querySelectorAll(".jstack.open").forEach((stack) => stack !== except && stack.classList.remove("open"));
+      document.addEventListener("click", (event) => {
+        const stack = event.target.closest?.('.jstack:not([data-n="1"])');
+        if (!stack) return closeAll(null);
+        event.preventDefault();
+        closeAll(stack);
+        stack.classList.toggle("open");
+      });
+    })();
+  </script>
 </Base>

@@ -136,6 +136,18 @@ _Avoid_: Mode, Skin
 **Sub Jersey**: A Jersey that belongs to the team, not to a Player. The team carries the Sub Jerseys to the games for a Sub or for a Player who forgot a Jersey.
 _Avoid_: Uniform, Sweater
 
+**Lent Jersey**: A Jersey that a Player owns and lends to the team. The team uses it like a Sub Jersey, and the Player still owns it.
+_Avoid_: Loaner, Borrowed jersey
+
+**Notice**: One message that a Manager shows on the public pages, such as a time change, a cancelled Game, a team event, or a new Recap. It shows once as a card or a toast, then waits in a side tab (in the bell on a phone) until its last day.
+_Avoid_: Announcement, Alert, Banner
+
+**Player Rating**: A Manager's rating of a Player, used to balance the lines of a Lineup. Only Managers see it.
+_Avoid_: Skill score, Grade
+
+**Lineup**: The lines of one Game: the forward lines, the defense pairs, and the goalie. Only Managers see it.
+_Avoid_: Line chart, Depth chart
+
 **Team Page**: The page for Players, behind the Team Passcode. It shows Balances and takes Roster Answers.
 _Avoid_: Player portal, Dashboard
 

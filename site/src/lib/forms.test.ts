@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cents, count, date, dollars, text } from "./forms";
+import { accounting, cents, count, date, dollars, text } from "./forms";
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData();
@@ -36,5 +36,13 @@ describe("dollars", () => {
   it("shows cents as a dollar amount", () => {
     expect(dollars(25518)).toBe("$255.18");
     expect(dollars(350000)).toBe("$3,500.00");
+  });
+});
+
+describe("accounting", () => {
+  it("puts a negative amount in parentheses", () => {
+    expect(accounting(-204895)).toBe("($2,048.95)");
+    expect(accounting(13000)).toBe("$130.00");
+    expect(accounting(0)).toBe("$0.00");
   });
 });

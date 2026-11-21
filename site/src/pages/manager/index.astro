@@ -1,5 +1,175 @@
 ---
+// Overview: the Manager landing page. The next Game, the money totals, the Notices, and the items that need attention.
+import Manager from "../../layouts/Manager.astro";
+import { all, listLeagueSeasons } from "../../lib/db";
+import { accounting, dollars } from "../../lib/forms";
+import { clockTime, gameTitle, leagueSeasonLabel, longDate, utahTime } from "../../lib/game-format";
+import { balances, balanceTotals, playerFees, teamFund } from "../../lib/ledger";
+import { feeAnswers, listJerseys, listLedger, lockedSeasons } from "../../lib/manager-db";
+import { NOTICE_TAGS } from "../../lib/notices";
+import { siteOf } from "../../lib/site-data";
+
 export const prerender = false;
 
-return Astro.redirect("/manager/players");
+const now = utahTime(new Date());
+const today = now.slice(0, 10);
+const [site, entries, answers, locked, jerseys, seasons, counts] = await Promise.all([
+  siteOf(Astro.locals),
+  listLedger(),
+  feeAnswers(),
+  lockedSeasons(),
+  listJerseys(),
+  listLeagueSeasons(),
+  // The Roster of each League Season by position: full-time and part-time Players.
+  all<{ leagueSeasonId: number; forwards: number; defense: number; goalies: number }>(
+    `SELECT league_season_id AS leagueSeasonId,
+            sum(r.is_goalie = 0 AND p.position = 'forward') AS forwards,
+            sum(r.is_goalie = 0 AND p.position = 'defense') AS defense,
+            sum(r.is_goalie = 1 OR p.position = 'goalie') AS goalies
+     FROM roster_answers r JOIN players p ON p.id = r.player_id
+     WHERE r.answer IN ('full-time', 'part-time') GROUP BY league_season_id`,
+  ),
+]);
+
+const upcoming = site.games.filter((game) => game.startsAt > now);
+const nextGame = upcoming[0];
+const fund = teamFund(entries);
+const owed = balanceTotals(balances(playerFees(answers, locked), entries));
+const notices = site.notices(now);
+
+// The open League Seasons: the ones with a Game to come, or a start date that is still to come.
+const open = seasons.filter(
+  (season) => upcoming.some((game) => game.leagueSeasonId === season.id) || (season.startsOn !== null && season.startsOn >= today),
+);
+const attention: { tag: string; text: string; href: string; action: string }[] = [];
+for (const season of open) {
+  const label = leagueSeasonLabel(season.name, season.leagueShortName);
+  if (season.fullTimeFee === null && season.leagueFee > 0) {
+    attention.push({ tag: "Fee", text: `${label}: the fee is not locked.`, href: `/manager/seasons/${season.id}`, action: "Lock the fee" });
+  }
+  const count = counts.find((each) => each.leagueSeasonId === season.id) ?? { forwards: 0, defense: 0, goalies: 0 };
+  const short = [
+    [count.forwards, season.targetForwards, "forwards"],
+    [count.defense, season.targetDefense, "defense"],
+    [count.goalies, season.targetGoalies, "goalies"],
+  ].filter(([have, want]) => (want as number) > 0 && (have as number) < (want as number));
+  if (short.length) {
+    attention.push({
+      tag: "Roster",
+      text: `${label}: ${short.map(([have, want, name]) => `${have} of ${want} ${name}`).join(", ")}.`,
+      href: `/manager/seasons/${season.id}`,
+      action: "Roster Builder",
+    });
+  }
+}
+if (owed.owing > 0) {
+  attention.push({
+    tag: "Owes",
+    text: `${owed.owing === 1 ? "1 Player owes" : `${owed.owing} Players owe`} ${dollars(owed.owed)} in all.`,
+    href: "/manager/players",
+    action: "Balances",
+  });
+}
+const unpaid = jerseys.filter((jersey) => jersey.status === "owes").length;
+if (unpaid > 0) {
+  attention.push({ tag: "Jerseys", text: `${unpaid === 1 ? "1 Jersey is" : `${unpaid} Jerseys are`} not paid.`, href: "/manager/jerseys", action: "Jerseys" });
+}
 ---
+
+<Manager title="Overview" crumb="Overview">
+  <a slot="actions" class="button" href="/manager/notice#notice-form">Add a Notice</a>
+
+  <div class="card strip team plain money" style="--n:4">
+    <div class="key">
+      <span class="label">Next Game</span>
+      <b>{nextGame ? longDate(nextGame.startsAt).split(", ").slice(0, 2).join(", ") : "None"}</b>
+      {nextGame && <small class="muted">{gameTitle(nextGame)}{nextGame.rink && ` · ${nextGame.rink}`}</small>}
+    </div>
+    <div><span class="label">Team Fund</span><b class:list={["fund-amt", { neg: fund < 0 }]}>{accounting(fund)}</b></div>
+    <div>
+      <span class="label">Owed by Players <small>{owed.owing === 1 ? "1 Player" : `${owed.owing} Players`}</small></span><b>{dollars(owed.owed)}</b>
+    </div>
+    <div>
+      <span class="label">Notices</span><b>{notices.length}</b>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <section>
+      <div class="sec-head"><h2>Needs attention</h2></div>
+      {
+        attention.length === 0 ? (
+          <p class="muted">Nothing needs attention.</p>
+        ) : (
+          <div class="card table-wrap">
+            <table class="todo">
+              <tbody>
+                {attention.map((item) => (
+                  <tr>
+                    <td><span class="tag loss">{item.tag}</span></td>
+                    <td>{item.text}</td>
+                    <td class="n nowrap"><a href={item.href}>{item.action}</a></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      }
+    </section>
+    <section>
+      <div class="sec-head"><h2>Notices</h2><a href="/manager/notice">All Notices</a></div>
+      {
+        notices.length === 0 ? (
+          <p class="muted">No Notice shows now.</p>
+        ) : (
+          <div class="card table-wrap">
+            <table>
+              <tbody>
+                {notices.map((notice) => (
+                  <tr>
+                    <td><span class="ntag-mini" data-kind={notice.kind}>{NOTICE_TAGS[notice.kind]}</span></td>
+                    <td>
+                      {notice.text}
+                      {(notice.kind === "recap" || notice.kind === "short") && <small class="muted"> · automatic</small>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      }
+    </section>
+  </div>
+
+  <section>
+    <div class="sec-head"><h2>Next Games</h2><a href="/schedule">Schedule</a></div>
+    {
+      upcoming.length === 0 ? (
+        <p class="muted">No Game is on the schedule.</p>
+      ) : (
+        <div class="card table-wrap">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Game</th><th class="wide-only">Rink</th><th>Season</th></tr>
+            </thead>
+            <tbody>
+              {upcoming.slice(0, 3).map((game) => (
+                <tr>
+                  <td class="date">
+                    {longDate(game.startsAt).split(", ").slice(0, 2).join(", ")}
+                    <small>{clockTime(game.startsAt)}</small>
+                  </td>
+                  <td><a href={`/games/${game.id}`}>{gameTitle(game)}</a></td>
+                  <td class="wide-only muted">{game.rink ?? "–"}</td>
+                  <td class="muted">{leagueSeasonLabel(game.leagueSeason, game.league)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+</Manager>

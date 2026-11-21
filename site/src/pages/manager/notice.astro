@@ -1,0 +1,155 @@
+---
+// Notices: the Managers' Notices (a time change, a cancellation, a team event), and the automatic Recap and Short Notices.
+// A Recap Notice shows until the next Game starts or a newer Recap is posted. The Short Notice is the newest Short only:
+// it shows until the next Game starts or the next Short goes out. "Remove early" hides an automatic Notice for everyone.
+import Manager from "../../layouts/Manager.astro";
+import { count, date, text } from "../../lib/forms";
+import { utahTime } from "../../lib/game-format";
+import { addNotice, deleteNotice, hideAutoNotice, listNotices, updateNotice } from "../../lib/manager-db";
+import { MANAGER_NOTICE_KINDS, NOTICE_TAGS } from "../../lib/notices";
+import { oneOf } from "../../lib/roster";
+import { siteOf } from "../../lib/site-data";
+import { syncYouTube } from "../../lib/youtube-sync";
+
+export const prerender = false;
+
+const now = utahTime(new Date());
+let error = "";
+let message = "";
+if (Astro.request.method === "POST") {
+  const data = await Astro.request.formData();
+  const intent = text(data, "intent");
+  const id = count(data, "id");
+  if (intent === "delete" && id) {
+    await deleteNotice(id);
+    return Astro.redirect(Astro.url.pathname);
+  }
+  if (intent === "hide" || intent === "show") {
+    await hideAutoNotice(text(data, "key"), intent === "hide");
+    return Astro.redirect(Astro.url.pathname);
+  }
+  if (intent === "youtube") {
+    try {
+      const result = await syncYouTube();
+      message = `YouTube: ${result.recaps} new Recap links, ${result.shorts} new Short links, ${result.times} posting times.`;
+    } catch (failure) {
+      error = `The YouTube check failed: ${(failure as Error).message}`;
+    }
+  } else {
+    const kind = oneOf(text(data, "kind"), MANAGER_NOTICE_KINDS);
+    const words = text(data, "text");
+    const linkUrl = text(data, "linkUrl");
+    if (!kind || !words) {
+      error = "Select a kind and write the message.";
+    } else if (linkUrl && !/^(https?:\/\/|\/)/.test(linkUrl)) {
+      error = "The link must start with https://, http://, or / for a page of this site.";
+    } else {
+      const fields = { kind, text: words, linkText: text(data, "linkText"), linkUrl, endsOn: date(data, "endsOn") };
+      if (id) await updateNotice(id, fields, data.get("again") === "on");
+      else await addNotice(fields, now);
+      return Astro.redirect(Astro.url.pathname);
+    }
+  }
+}
+
+const [notices, site] = await Promise.all([listNotices(), siteOf(Astro.locals)]);
+const auto = site.autoNotices(now);
+const today = now.slice(0, 10);
+const editing = notices.find((notice) => notice.id === Number(Astro.url.searchParams.get("edit")));
+const AUTO_RULE = { recap: "Until the next Game starts or a newer Recap", short: "Until the next Game starts or the next Short" };
+---
+
+<Manager title="Notice">
+  {error && <p class="error" role="alert">{error}</p>}
+  {message && <p class="muted" role="status">{message}</p>}
+
+  <section>
+    <div class="sec-head">
+      <h2>Notices on the public pages</h2>
+      <span class="muted">The most important first: Cancelled, Time change, Team event, Recap, Short.</span>
+    </div>
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr><th>Kind</th><th>Message</th><th>Shows</th><th class="n"></th></tr>
+        </thead>
+        <tbody>
+          {
+            notices.map((notice) => (
+              <tr>
+                <td><span class="ntag-mini" data-kind={notice.kind}>{NOTICE_TAGS[notice.kind]}</span></td>
+                <td>
+                  {notice.text}
+                  {notice.linkUrl && <small class="muted"> → {notice.linkText || notice.linkUrl}</small>}
+                </td>
+                <td class="muted">{notice.endsOn === null ? "Until removed" : notice.endsOn < today ? `Ended ${notice.endsOn}` : `Until ${notice.endsOn}`}</td>
+                <td class="n nowrap">
+                  <a class="ghost small" href={`?edit=${notice.id}#notice-form`}>Edit</a>
+                  <form method="POST" style="display:inline">
+                    <input type="hidden" name="id" value={notice.id} />
+                    <button class="ghost small" name="intent" value="delete">Remove</button>
+                  </form>
+                </td>
+              </tr>
+            ))
+          }
+          {
+            auto.map((notice) => (
+              <tr>
+                <td><span class="ntag-mini" data-kind={notice.kind}>{NOTICE_TAGS[notice.kind]}</span></td>
+                <td>
+                  {notice.text} <small class="muted">· automatic</small>
+                </td>
+                <td class="muted">{notice.hidden ? "Removed early" : AUTO_RULE[notice.kind as "recap" | "short"]}</td>
+                <td class="n">
+                  <form method="POST">
+                    <input type="hidden" name="key" value={notice.key} />
+                    <button class="ghost small" name="intent" value={notice.hidden ? "show" : "hide"}>{notice.hidden ? "Show it" : "Remove early"}</button>
+                  </form>
+                </td>
+              </tr>
+            ))
+          }
+          {notices.length === 0 && auto.length === 0 && <tr><td colspan="4" class="muted">No Notices.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <form method="POST" class="sync">
+      <span class="muted small">
+        Recaps and Shorts are automatic: the site reads the YouTube channel each hour and links each new video to its Game.
+      </span>
+      <button class="ghost" name="intent" value="youtube">Check YouTube now</button>
+    </form>
+  </section>
+
+  <section class="card settings" id="notice-form">
+    <div class="sec-head">
+      <h2>{editing ? "Edit the Notice" : "Add a Notice"}</h2>
+    </div>
+    <form method="POST" class="fields notice-form" action={Astro.url.pathname}>
+      {editing && <input type="hidden" name="id" value={editing.id} />}
+      <label
+        >Kind
+        <select name="kind">
+          {MANAGER_NOTICE_KINDS.map((kind) => <option value={kind} selected={kind === (editing?.kind ?? "change")}>{NOTICE_TAGS[kind]}</option>)}
+        </select>
+      </label>
+      <label class="wide"
+        >Message
+        <input name="text" value={editing?.text ?? ""} maxlength="160" placeholder="Sun, Nov 22 vs Yetis now starts at 8:15 PM." required />
+      </label>
+      <label>Link text <input name="linkText" value={editing?.linkText ?? ""} maxlength="24" placeholder="Schedule" /></label>
+      <label class="wide">Link <input name="linkUrl" value={editing?.linkUrl ?? ""} placeholder="/schedule" /></label>
+      <label>Last day <input name="endsOn" type="date" value={editing?.endsOn ?? ""} /></label>
+      {editing && <label class="check"><input type="checkbox" name="again" /> Announce it again</label>}
+      <button class="button">{editing ? "Save the changes" : "Add the Notice"}</button>
+      {editing && <a class="ghost" href={Astro.url.pathname}>Cancel</a>}
+    </form>
+    <p class="muted small">
+      On a visitor's first visit, only the most important new Notice pops up: a Time change or Cancelled Notice as a card,
+      the others as a toast that moves into the side tab after 8 seconds. It says "+2 more" when there are others. The side
+      tab, or the bell on a phone, opens the full list. A visitor closes each Notice on its own. An edit keeps the Notice as
+      it is for visitors who saw it; check "Announce it again" to show it as new to everyone.
+    </p>
+  </section>
+</Manager>

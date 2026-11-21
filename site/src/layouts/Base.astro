@@ -9,7 +9,8 @@ import "../styles/site.css";
 import Crest from "../components/site/Crest.astro";
 import GameBar from "../components/site/GameBar.astro";
 import { utahTime } from "../lib/game-format";
-import { gamesOf } from "../lib/site-data";
+import { gamesOf, siteOf } from "../lib/site-data";
+import { isAlert, NOTICE_TAGS } from "../lib/notices";
 
 interface Props {
   title: string;
@@ -27,10 +28,12 @@ interface Props {
 const { title, noindex = false, current, description, image, manager = false } = Astro.props;
 const links = manager
   ? [
+      { name: "overview", label: "Overview", href: "/manager" },
       { name: "players", label: "Players", href: "/manager/players" },
       { name: "seasons", label: "Seasons", href: "/manager/seasons" },
       { name: "ledger", label: "Ledger", href: "/manager/ledger" },
       { name: "jerseys", label: "Jerseys", href: "/manager/jerseys" },
+      { name: "notice", label: "Notice", href: "/manager/notice" },
       { name: "public", label: "Public site", href: "/" },
     ]
   : [
@@ -41,10 +44,12 @@ const links = manager
     ];
 // The Manager links: in the "Managers" list of the header, and in the phone menu.
 const managerLinks = [
+  { label: "Overview", href: "/manager" },
   { label: "Players", href: "/manager/players" },
   { label: "Seasons", href: "/manager/seasons" },
   { label: "Ledger", href: "/manager/ledger" },
   { label: "Jerseys", href: "/manager/jerseys" },
+  { label: "Notice", href: "/manager/notice" },
 ];
 const themes = [
   { name: "home", label: "Home", kit: "Navy jersey" },
@@ -53,6 +58,11 @@ const themes = [
 ];
 const now = utahTime(new Date());
 const games = manager ? [] : await gamesOf(Astro.locals);
+// The Notices of the public pages, the most important first. Each visitor's state of each Notice (new, seen, viewed,
+// closed) is kept in the browser by its state key, so a new version of a Notice is new again.
+const notices = manager ? [] : (await siteOf(Astro.locals)).notices(now);
+const stateKey = (notice: (typeof notices)[number]) => `notice:${notice.key}:${notice.version}`;
+const noticeList = JSON.stringify(notices.map((notice) => ({ s: stateKey(notice), k: notice.kind })));
 const lock = "M3 5V3.5a3 3 0 0 1 6 0V5h1v7H2V5zm1.5 0h3V3.5a1.5 1.5 0 0 0-3 0z";
 const openLock = "M3 5V3.5a3 3 0 0 1 5.8-1.1l-1.4.6A1.5 1.5 0 0 0 4.5 3.5V5H10v7H2V5z";
 ---
@@ -61,8 +71,9 @@ const openLock = "M3 5V3.5a3 3 0 0 1 5.8-1.1l-1.4.6A1.5 1.5 0 0 0 4.5 3.5V5H10v7
   lang="en"
   data-recent="bar"
   data-bar="on"
-  data-notice="none"
-  data-nmsg="none"
+  data-notice={notices.length ? (isAlert(notices[0].kind) ? "alert" : "info") : "none"}
+  data-nmsg={notices[0]?.kind ?? "none"}
+  data-nlist={notices.length ? noticeList : undefined}
   data-nstyle="auto"
   data-nview="auto"
   data-switcher="buttons"
@@ -95,6 +106,34 @@ const openLock = "M3 5V3.5a3 3 0 0 1 5.8-1.1l-1.4.6A1.5 1.5 0 0 0 4.5 3.5V5H10v7
           if (document.documentElement.dataset.auth === "in") localStorage.setItem("manager", "1");
           else if (localStorage.getItem("manager") === "1") document.documentElement.dataset.auth = "in";
         } catch {}
+      })();
+      // Notices, style "auto": choose the look before the page draws, so a Notice does not flash as a bar.
+      // The lead is the most important new Notice, else the most important one. A new lead pops up: a card for a
+      // change or a cancellation, a toast for the others. With no new Notice, the Notices wait in the side tab (the bell
+      // on a phone). A Notice that the visitor closed is gone.
+      (() => {
+        const root = document.documentElement;
+        if (!root.dataset.nlist) return;
+        const read = (key) => {
+          try {
+            return localStorage.getItem(key) || "new";
+          } catch {
+            return "new";
+          }
+        };
+        const list = JSON.parse(root.dataset.nlist).filter((n) => read(n.s) !== "closed");
+        if (!list.length) {
+          root.dataset.notice = "none";
+          return;
+        }
+        const lead = list.find((n) => read(n.s) === "new") || list[0];
+        const alert = lead.k === "change" || lead.k === "cancel";
+        root.dataset.nmsg = lead.k;
+        root.dataset.notice = alert ? "alert" : "info";
+        root.dataset.nlead = lead.s;
+        root.dataset.ncount = String(list.length);
+        root.dataset.nview = read(lead.s) === "new" ? (alert ? "card" : "toast") : "side";
+        root.dataset.nread = String(list.every((n) => read(n.s) === "viewed"));
       })();
     </script>
   </head>
@@ -151,6 +190,19 @@ const openLock = "M3 5V3.5a3 3 0 0 1 5.8-1.1l-1.4.6A1.5 1.5 0 0 0 4.5 3.5V5H10v7
               ))
             }
           </div>
+          {
+            notices.length > 0 && (
+              <button type="button" class="nbell" aria-expanded="false" aria-controls="notice" aria-label="Notices">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M12 2a7 7 0 0 0-7 7v4.2L3.3 16.6A1 1 0 0 0 4.2 18h15.6a1 1 0 0 0 .9-1.4L19 13.2V9a7 7 0 0 0-7-7zm-2.8 17.5a3 3 0 0 0 5.6 0z"
+                  />
+                </svg>
+                <span class="nb-dot" aria-hidden="true"></span>
+              </button>
+            )
+          }
           <button type="button" class="menu-btn" aria-expanded="false" aria-controls="menu">
             <span class="bars" aria-hidden="true">
               <i></i><i></i><i></i>
@@ -201,6 +253,71 @@ const openLock = "M3 5V3.5a3 3 0 0 1 5.8-1.1l-1.4.6A1.5 1.5 0 0 0 4.5 3.5V5H10v7
           </a>
         </div>
       </div>
+      {
+        notices.length > 0 && (
+          <>
+            <button type="button" class="nside-tab" aria-expanded="false" aria-controls="notice">
+              <svg class="nst-bell" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M12 2a7 7 0 0 0-7 7v4.2L3.3 16.6A1 1 0 0 0 4.2 18h15.6a1 1 0 0 0 .9-1.4L19 13.2V9a7 7 0 0 0-7-7zm-2.8 17.5a3 3 0 0 0 5.6 0z"
+                />
+              </svg>
+              <span class="nst-dot" aria-hidden="true"></span>
+              <span class="nst-text">Notices</span>
+            </button>
+            <div class="notice" id="notice" role="status" data-notice-bar>
+              {notices.map((notice) => (
+                <div class="wrap nrow" data-kind={notice.kind} data-s={stateKey(notice)}>
+                  <span class="nicon" aria-hidden="true"></span>
+                  <span class="nbody">
+                    <span class="ntag">{NOTICE_TAGS[notice.kind]}</span>
+                    <span class="ntext">{notice.text}</span>
+                  </span>
+                  {notice.linkUrl && <a class="nlink" href={notice.linkUrl}>{notice.linkText || "More"}</a>}
+                  <button type="button" class="nmore" hidden></button>
+                  <button type="button" class="nclose" aria-label="Close this notice">
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <script is:inline>
+              // Before the page draws: drop the closed Notices, put the lead first, and count the others.
+              (() => {
+                const root = document.documentElement;
+                const bar = document.getElementById("notice");
+                const read = (key) => {
+                  try {
+                    return localStorage.getItem(key) || "new";
+                  } catch {
+                    return "new";
+                  }
+                };
+                bar.querySelectorAll(".nrow").forEach((row) => {
+                  if (read(row.dataset.s) === "closed") row.remove();
+                  else row.dataset.read = String(read(row.dataset.s) === "viewed");
+                });
+                const lead = [...bar.querySelectorAll(".nrow")].find((row) => row.dataset.s === root.dataset.nlead);
+                if (lead) bar.prepend(lead);
+                const count = bar.querySelectorAll(".nrow").length;
+                const more = lead?.querySelector(".nmore");
+                if (more && count > 1) {
+                  more.textContent = `+${count - 1} more`;
+                  more.hidden = false;
+                }
+                const label = count > 1 ? `${count} Notices` : "1 Notice";
+                document.querySelector(".nside-tab .nst-text").textContent = label;
+                document.querySelector(".nside-tab").dataset.count = count > 1 ? String(count) : "";
+                document.querySelectorAll(".nbell").forEach((bell) => {
+                  bell.dataset.count = count > 1 ? String(count) : "";
+                  bell.setAttribute("aria-label", label);
+                });
+              })();
+            </script>
+          </>
+        )
+      }
       {!manager && <GameBar games={games} now={now} />}
     </div>
     <slot name="band" />
@@ -313,6 +430,138 @@ const openLock = "M3 5V3.5a3 3 0 0 1 5.8-1.1l-1.4.6A1.5 1.5 0 0 0 4.5 3.5V5H10v7
           });
           if (view.dataset.view === wanted) view.click();
         });
+
+        // Notices, style "auto" (from the mockup): announce once, then wait quietly in the side tab or the bell.
+        // - A new toast moves into the side tab, or the bell on a phone, after 8 seconds. A new card stays until it is closed.
+        // - "+N more", the side tab, and the bell open the list. Each Notice has its own × and its own state.
+        // - A link marks its Notice as viewed. The tab shows a dot or a count until every Notice is viewed.
+        const bar = document.querySelector("[data-notice-bar]");
+        if (bar && root.dataset.notice !== "none") {
+          const state = (key, value) => {
+            try {
+              if (value) localStorage.setItem(key, value);
+              return localStorage.getItem(key) || "new";
+            } catch {
+              return value || "new";
+            }
+          };
+          const tab = document.querySelector(".nside-tab");
+          const bells = document.querySelectorAll(".nbell");
+          const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+          const phone = () => matchMedia("(max-width: 760px)").matches;
+          const rows = () => [...bar.querySelectorAll(".nrow")];
+          let timer = null;
+          // Side tab and side panel: centred on whole pixels. A half pixel makes the text blurry.
+          const placeSide = () => {
+            if (tab) tab.style.top = Math.round((innerHeight - tab.offsetHeight) / 2) + "px";
+            bar.style.top = root.dataset.nview === "side" && !phone() ? Math.round((innerHeight - bar.offsetHeight) / 2) + "px" : "";
+          };
+          const openList = (open) => {
+            root.dataset.nopen = String(open);
+            const games = document.querySelector(".gamebar");
+            const head = games && games.offsetParent ? games : document.querySelector(".site-head");
+            if (head) root.style.setProperty("--head-h", head.getBoundingClientRect().bottom + "px");
+            tab?.setAttribute("aria-expanded", String(open));
+            bells.forEach((bell) => bell.setAttribute("aria-expanded", String(open)));
+            placeSide();
+          };
+          const refresh = () => {
+            const left = rows();
+            if (!left.length) {
+              root.dataset.notice = "none";
+              openList(false);
+              return;
+            }
+            const lead = left[0];
+            root.dataset.nmsg = lead.dataset.kind;
+            root.dataset.notice = lead.dataset.kind === "change" || lead.dataset.kind === "cancel" ? "alert" : "info";
+            root.dataset.ncount = String(left.length);
+            root.dataset.nread = String(left.every((row) => state(row.dataset.s) === "viewed"));
+            bar.querySelectorAll(".nmore").forEach((more) => (more.hidden = true));
+            const label = left.length > 1 ? `${left.length} Notices` : "1 Notice";
+            if (tab) {
+              tab.querySelector(".nst-text").textContent = label;
+              tab.dataset.count = left.length > 1 ? String(left.length) : "";
+            }
+            bells.forEach((bell) => {
+              bell.dataset.count = left.length > 1 ? String(left.length) : "";
+              bell.setAttribute("aria-label", label);
+            });
+            placeSide();
+          };
+          addEventListener("resize", placeSide);
+          [tab, ...bells].forEach((opener) =>
+            opener?.addEventListener("click", (event) => {
+              event.stopPropagation();
+              openList(root.dataset.nopen !== "true");
+            }),
+          );
+          // The toast flies to the side tab (the bell on a phone) and shrinks into it. Then the tab or the bell moves once.
+          const dock = () => {
+            const finish = () => {
+              root.dataset.nview = "side";
+              refresh();
+              if (still) return;
+              const bell = [...bells].find((each) => each.offsetParent);
+              if (bell && bell.animate) {
+                bell.animate(
+                  [{ transform: "scale(1.3) rotate(-14deg)" }, { transform: "scale(1.1) rotate(12deg)", offset: 0.35 }, { transform: "scale(1) rotate(0)" }],
+                  { duration: 700, easing: "ease-out" },
+                );
+              } else if (tab && tab.animate) {
+                tab.animate([{ transform: "scale(1.2)" }, { transform: "scale(1)" }], { duration: 650, easing: "cubic-bezier(0.3, 1.6, 0.5, 1)" });
+              }
+            };
+            if (still || !bar.animate) return finish();
+            const box = bar.getBoundingClientRect();
+            let tx = innerWidth - 22;
+            let ty = innerHeight / 2;
+            const bell = [...bells].find((each) => each.offsetParent);
+            if (phone() && bell) {
+              const b = bell.getBoundingClientRect();
+              tx = b.left + b.width / 2;
+              ty = b.top + b.height / 2;
+            }
+            const dx = tx - (box.left + box.width / 2);
+            const dy = ty - (box.top + box.height / 2);
+            bar.animate(
+              [
+                { transform: "translate(0, 0) scale(1)", opacity: 1, borderRadius: "0" },
+                { transform: `translate(${dx * 0.55}px, ${dy * 0.35}px) scale(0.55)`, opacity: 0.9, borderRadius: "12px", offset: 0.55 },
+                { transform: `translate(${dx}px, ${dy}px) scale(0.08)`, opacity: 0, borderRadius: "40px" },
+              ],
+              { duration: 700, easing: "cubic-bezier(0.55, 0, 0.35, 1)" },
+            ).onfinish = finish;
+          };
+          // The new Notices are seen now. A new toast docks after 8 seconds.
+          const fresh = rows().filter((row) => state(row.dataset.s) === "new");
+          fresh.forEach((row) => state(row.dataset.s, "seen"));
+          if (fresh.length && root.dataset.nview === "toast") timer = setTimeout(dock, 8000);
+          placeSide();
+          bar.addEventListener("click", (event) => {
+            const row = event.target.closest(".nrow");
+            if (!row) return;
+            if (event.target.closest(".nlink")) state(row.dataset.s, "viewed");
+            if (event.target.closest(".nmore")) {
+              clearTimeout(timer);
+              root.dataset.nview = "side";
+              refresh();
+              openList(true);
+            }
+            if (event.target.closest(".nclose")) {
+              clearTimeout(timer);
+              const popup = root.dataset.nview !== "side";
+              state(row.dataset.s, "closed");
+              row.remove();
+              // After a close in the card or the toast, the other Notices wait in the side tab.
+              if (popup) root.dataset.nview = "side";
+              refresh();
+            }
+          });
+          document.addEventListener("click", (event) => {
+            if (root.dataset.nopen === "true" && !event.target.closest("[data-notice-bar], .nside-tab, .nbell")) openList(false);
+          });
+        }
 
         // Video: a click opens a player over the page. The visitor stays on the site.
         function closeVideo() {

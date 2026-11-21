@@ -30,21 +30,63 @@
   var legacy = read("bar", null);
   root.dataset.recent = read("recent", legacy === "off" ? "cards" : "bar");
   root.dataset.bar = root.dataset.recent === "bar" ? "on" : "off";
-  // Notice: the message (nmsg) sets the kind (notice): info or alert. ?notice=info and ?notice=alert still work.
-  var oldNotice = read("notice", "none");
-  root.dataset.nmsg = read("nmsg", { info: "recap", alert: "change" }[oldNotice] || "none");
-  root.dataset.notice = { recap: "info", event: "info", change: "alert", cancel: "alert" }[root.dataset.nmsg] || "none";
-  // Notice style: six options to compare. "slim" is the default.
-  root.dataset.nstyle = read("nstyle", "auto");
-  // nview is the style that the page shows. In "auto" it changes with the state of the notice.
-  root.dataset.nview = root.dataset.nstyle;
-  // Auto: choose the style before the page draws, so the notice does not flash as a bar.
-  if (root.dataset.nstyle === "auto" && root.dataset.notice !== "none") {
-    var nst0 = read("nstate-" + root.dataset.nmsg, "new");
-    root.dataset.nview = nst0 === "new" ? (root.dataset.notice === "alert" ? "card" : "toast") : "side";
-    root.dataset.ngone = String(nst0 === "closed");
-    root.dataset.nread = String(nst0 === "viewed");
+  // Notices. A Recap and a Short are automatic: the site makes them from the YouTube feed. A Recap Notice shows until the
+  // next Game starts or a newer Recap is posted. The Short Notice is the newest Short only, until the next Game starts or the
+  // next Short. A Manager adds the others. The order of importance: cancel, change, event, recap, short.
+  // The mockup panel "notice" row: one example of one kind, or "several" (the Manager's Notices with the automatic ones).
+  var NORDER = ["cancel", "change", "event", "recap", "short"];
+  var NCLASS = { cancel: "alert", change: "alert", event: "info", recap: "info", short: "info" };
+  var NTAG = { cancel: "Cancelled", change: "Time change", event: "Team event", recap: "New Recap", short: "New Short" };
+  var NTAB = { cancel: "Cancelled", change: "Change", event: "Event", recap: "Recap", short: "Short" };
+  var NEXAMPLE = {
+    recap: { key: "recap-airpirates-1115", kind: "recap", text: "The Recap of Ice Pak vs Air Pirates is up.", linkText: "Watch it", link: "game.html", auto: true },
+    short: { key: "short-wpOFxpnL_Pg", kind: "short", text: "Ben Smith Puts Ice Pak Ahead · at Night Owls", linkText: "Watch it", link: "game.html", auto: true },
+    event: { key: "event-party", kind: "event", text: "End-of-season party on Sat, Dec 19 at 7 PM. Partners and kids are welcome.", linkText: "Details", link: "#" },
+    change: { key: "change-yetis", kind: "change", text: "Sun, Nov 22 vs Yetis now starts at 8:15 PM at County Ice Center.", linkText: "Schedule", link: "schedule.html" },
+    cancel: { key: "cancel-wild", kind: "cancel", text: "Sun, Dec 6 vs Wild is cancelled. The rink is closed for repairs.", linkText: "Schedule", link: "schedule.html" }
+  };
+  function nState(key, value) {
+    if (value !== undefined) save("nstate-" + key, value);
+    return read("nstate-" + key, "new");
   }
+  // The Manager's Notices. Before a Manager saves any, the mockup has one example Time change.
+  function ownNotices() {
+    try {
+      var saved = read("nlist", null);
+      return saved === null ? [NEXAMPLE.change] : JSON.parse(saved) || [];
+    } catch (error) {
+      return [];
+    }
+  }
+  // The Notices that show now, most important first. A Notice that this visitor closed is gone.
+  function noticeList() {
+    var mode = read("nmsg", { info: "recap", alert: "change" }[read("notice", "none")] || "none");
+    var all = mode === "multi"
+      ? ownNotices().concat([NEXAMPLE.recap, NEXAMPLE.short]).filter(function (n) { return read("nhide-" + n.key, "") !== "1"; })
+      : NEXAMPLE[mode] ? [NEXAMPLE[mode]] : [];
+    return all
+      .filter(function (n) { return nState(n.key) !== "closed"; })
+      .sort(function (a, b) { return NORDER.indexOf(a.kind) - NORDER.indexOf(b.kind); });
+  }
+  // The lead: the most important new Notice, else the most important one. It sets the colours and the look.
+  function noticeLead(list) {
+    return list.filter(function (n) { return nState(n.key) === "new"; })[0] || list[0] || null;
+  }
+  function applyNotices() {
+    var list = noticeList();
+    var lead = noticeLead(list);
+    root.dataset.nmode = read("nmsg", "none");
+    root.dataset.nmsg = lead ? lead.kind : "none";
+    root.dataset.notice = lead ? NCLASS[lead.kind] : "none";
+    root.dataset.ncount = String(list.length);
+    root.dataset.ngone = "false";
+    root.dataset.nread = String(list.every(function (n) { return nState(n.key) === "viewed"; }));
+    var fresh = list.some(function (n) { return nState(n.key) === "new"; });
+    root.dataset.nview = root.dataset.nstyle !== "auto" ? root.dataset.nstyle : fresh ? (NCLASS[lead.kind] === "alert" ? "card" : "toast") : "side";
+    return list;
+  }
+  root.dataset.nstyle = read("nstyle", "auto");
+  applyNotices();
   root.dataset.switcher = read("switcher", "buttons");
   root.dataset.auth = read("auth", "out");
   // Manager style: how a signed-in Manager sees the Manager links. "menu" is the default.
@@ -364,7 +406,7 @@
           return;
         }
         setAuth("in");
-        if (/login\.html$/.test(location.pathname)) location.href = "manager.html";
+        if (/login\.html$/.test(location.pathname)) location.href = "manager-home.html";
       });
     });
     document.querySelectorAll("[data-signout]").forEach(function (link) {
@@ -582,7 +624,7 @@
     // Dev panel: a bar of mockup settings, as in browser dev tools. It is not part of the design.
     var pages = [["home.html", "Home"], ["schedule.html", "Schedule"], ["stats.html", "Stats"], ["roster.html", "Roster"], ["player.html", "Player"],
       ["game.html", "Game"], ["game-next.html", "Next game"], ["game-sheet-only.html", "Sheet Only"], ["opponent.html", "Opponent"], ["shop.html", "Shop"], ["login.html", "Sign-in"],
-      ["manager.html", "Mgr: Players"], ["manager-season.html", "Mgr: Seasons"], ["manager-ledger.html", "Mgr: Ledger"], ["manager-jerseys.html", "Mgr: Jerseys"]];
+      ["manager-home.html", "Mgr: Overview"], ["manager.html", "Mgr: Players"], ["manager-season.html", "Mgr: Seasons"], ["manager-ledger.html", "Mgr: Ledger"], ["manager-jerseys.html", "Mgr: Jerseys"], ["manager-notice.html", "Mgr: Notice"]];
     var here = location.pathname.split("/").pop() || "home.html";
     if (here === "index.html" || here.indexOf(".") < 0) here = "home.html";
     var panel = document.createElement("aside");
@@ -597,7 +639,7 @@
       '<div class="dv-row"><span class="dv-k">theme</span><span class="dv-seg" data-key="theme"><button value="home">home</button><button value="away">away</button><button value="third">heritage</button></span></div>' +
       '<div class="dv-row"><span class="dv-k">switch</span><span class="dv-seg" data-key="switcher"><button value="buttons">buttons</button><button value="dropdown">dropdown</button></span></div>' +
       '<div class="dv-row"><span class="dv-k">recent</span><span class="dv-seg" data-key="recent"><button value="bar">bar</button><button value="cards">cards</button><button value="list">list</button><button value="board">scores</button></span></div>' +
-      '<div class="dv-row"><span class="dv-k">notice</span><span class="dv-seg" data-key="nmsg"><button value="none">none</button><button value="recap">recap</button><button value="event">event</button><button value="change">change</button><button value="cancel">cancel</button></span></div>' +
+      '<div class="dv-row"><span class="dv-k">notice</span><span class="dv-seg" data-key="nmsg"><button value="none">none</button><button value="recap">recap</button><button value="event">event</button><button value="change">change</button><button value="cancel">cancel</button><button value="multi">several</button></span></div>' +
       '<div class="dv-row"><span class="dv-k">style</span><span class="dv-seg" data-key="nstyle"><button value="auto">auto</button><button value="slim">slim</button><button value="card">card</button><button value="toast">toast</button><button value="side">side tab</button><button value="bottom">bottom</button><button value="stripes">stripes</button></span></div>' +
       '<div class="dv-row"><span class="dv-k">auto</span><button type="button" class="dv-replay">replay the first visit</button><span class="dv-nstate"></span></div>' +
       '<div class="dv-row"><span class="dv-k">manager</span><span class="dv-seg" data-key="auth"><button value="out">signed out</button><button value="in">signed in</button></span></div>' +
@@ -608,7 +650,8 @@
     function syncPanel() {
       panel.querySelectorAll(".dv-seg").forEach(function (seg) {
         seg.querySelectorAll("button").forEach(function (b) {
-          b.setAttribute("aria-pressed", String(b.value === root.dataset[seg.dataset.key]));
+          var current = seg.dataset.key === "nmsg" ? root.dataset.nmode : root.dataset[seg.dataset.key];
+          b.setAttribute("aria-pressed", String(b.value === current));
         });
       });
       var notes = {
@@ -634,8 +677,8 @@
         root.dataset[key] = b.value;
         save(key === "theme" ? "theme-x" : key, b.value);
         if (key === "recent") root.dataset.bar = b.value === "bar" ? "on" : "off";
-        if (key === "nmsg") { root.dataset.notice = { recap: "info", event: "info", change: "alert", cancel: "alert" }[b.value] || "none"; save("notice", root.dataset.notice); }
-        if (key === "nmsg" || key === "nstyle") { root.dataset.nopen = "false"; fillNotice(); startNotice(); }
+        if (key === "nmsg") { save("notice", "none"); }
+        if (key === "nmsg" || key === "nstyle") { root.dataset.nopen = "false"; startNotice(); }
         if (key === "theme") {
           try {
             localStorage.setItem("theme", b.value);
@@ -655,98 +698,82 @@
     buttons.forEach(function (button) {
       button.addEventListener("click", syncPanel);
     });
-    // Notice: it shows only when a notice is active. The messages are examples: a notice can be about a Game or about anything else.
-    // Each message: tag, text, link text, link.
-    var notices = {
-      recap: ["New Recap", "The Recap of Ice Pak at Night Owls is up.", "Watch it", "game.html"],
-      event: ["Team event", "End-of-season party on Sat, Dec 19 at 7 PM. Partners and kids are welcome.", "Details", "#"],
-      change: ["Time change", "Sun, Nov 22 vs Yetis now starts at 8:15 PM at County Ice Center.", "Schedule", "schedule.html"],
-      cancel: ["Cancelled", "Sun, Dec 6 vs Wild is cancelled. The rink is closed for repairs.", "Schedule", "schedule.html"]
-    };
+    // Notices: one row for each Notice. The card or the toast shows the lead row only, with "+N more".
+    // The side tab (the bell on a phone) opens the full list. Each Notice is seen, viewed, and closed on its own.
+    var nTimer = null;
+    var bar = document.querySelector("[data-notice-bar]");
+    var tab = document.querySelector(".nside-tab");
+    function esc(text) {
+      var span = document.createElement("span");
+      span.textContent = text;
+      return span.innerHTML;
+    }
     function fillNotice() {
-      var bar = document.querySelector("[data-notice-bar]");
-      var n = notices[root.dataset.nmsg];
-      if (!bar || !n) return;
-      bar.querySelector(".ntag").textContent = n[0];
-      bar.querySelector(".ntext").textContent = n[1];
-      bar.querySelector(".nlink").textContent = n[2];
-      bar.querySelector(".nlink").href = n[3];
-      var tab = document.querySelector(".nside-tab");
+      var list = applyNotices();
+      if (!bar) return list;
+      var lead = noticeLead(list);
+      var ordered = lead ? [lead].concat(list.filter(function (n) { return n !== lead; })) : [];
+      bar.innerHTML = ordered.map(function (n, i) {
+        return '<div class="wrap nrow" data-kind="' + n.kind + '" data-key="' + esc(n.key) + '" data-read="' + (nState(n.key) === "viewed") + '">' +
+          '<span class="nicon" aria-hidden="true"></span>' +
+          '<span class="nbody"><span class="ntag">' + NTAG[n.kind] + '</span><span class="ntext">' + esc(n.text) + '</span></span>' +
+          (n.link ? '<a class="nlink" href="' + esc(n.link) + '">' + esc(n.linkText || "More") + '</a>' : "") +
+          (i === 0 && ordered.length > 1 ? '<button type="button" class="nmore">+' + (ordered.length - 1) + ' more</button>' : "") +
+          '<button type="button" class="nclose" aria-label="Close this notice">×</button></div>';
+      }).join("");
       if (tab) {
         tab.setAttribute("aria-expanded", String(root.dataset.nopen === "true"));
-        // The tab names the kind of notice.
-        tab.querySelector(".nst-text").textContent = { recap: "Recap", event: "Event", change: "Change", cancel: "Cancelled" }[root.dataset.nmsg] || "Notice";
+        // The tab is a bell with a count. The text is for screen readers only.
+        if (!tab.querySelector(".nst-bell")) {
+          tab.insertAdjacentHTML("afterbegin", '<svg class="nst-bell" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7v4.2L3.3 16.6A1 1 0 0 0 4.2 18h15.6a1 1 0 0 0 .9-1.4L19 13.2V9a7 7 0 0 0-7-7zm-2.8 17.5a3 3 0 0 0 5.6 0z"/></svg>');
+        }
+        tab.querySelector(".nst-text").textContent = list.length > 1 ? list.length + " Notices" : lead ? NTAG[lead.kind] + " notice" : "Notice";
+        tab.dataset.count = list.length > 1 ? String(list.length) : "";
       }
+      var bellCount = document.querySelectorAll(".nbell");
+      bellCount.forEach(function (b) { b.dataset.count = list.length > 1 ? String(list.length) : ""; });
+      return list;
     }
-    // Side tab: the tab opens and closes the notice panel.
     // Side tab and side panel: centred on whole pixels. A half pixel makes the text blurry.
     function placeSide() {
-      var tab = document.querySelector(".nside-tab"), panel = document.querySelector("[data-notice-bar]");
       if (tab) tab.style.top = Math.round((innerHeight - tab.offsetHeight) / 2) + "px";
-      if (panel && root.dataset.nview === "side" && !matchMedia("(max-width: 760px)").matches) {
-        panel.style.top = Math.round((innerHeight - panel.offsetHeight) / 2) + "px";
-      } else if (panel) {
-        panel.style.top = "";
+      if (bar && root.dataset.nview === "side" && !matchMedia("(max-width: 760px)").matches) {
+        bar.style.top = Math.round((innerHeight - bar.offsetHeight) / 2) + "px";
+      } else if (bar) {
+        bar.style.top = "";
       }
     }
     addEventListener("resize", placeSide);
-    // Side tab on a wide screen, bell in the header on a phone: each one opens and closes the notice panel.
+    function openList(open) {
+      root.dataset.nopen = String(open);
+      var games = document.querySelector(".gamebar");
+      var head = games && games.offsetParent ? games : document.querySelector(".site-head");
+      if (head) root.style.setProperty("--head-h", head.getBoundingClientRect().bottom + "px");
+      document.querySelectorAll(".nbell, .nside-tab").forEach(function (b) { b.setAttribute("aria-expanded", String(open)); });
+      placeSide();
+    }
     document.querySelectorAll(".nside-tab, .nbell").forEach(function (opener) {
       opener.addEventListener("click", function (event) {
         event.stopPropagation();
-        root.dataset.nopen = root.dataset.nopen === "true" ? "false" : "true";
-        var bar = document.querySelector(".gamebar");
-        var head = bar && bar.offsetParent ? bar : document.querySelector(".site-head");
-        if (head) root.style.setProperty("--head-h", head.getBoundingClientRect().bottom + "px");
-        fillNotice();
-        document.querySelectorAll(".nbell").forEach(function (b) { b.setAttribute("aria-expanded", root.dataset.nopen); });
-        placeSide();
+        openList(root.dataset.nopen !== "true");
       });
     });
-    // Auto: announce once, then stay quietly in the side tab.
-    // - First visit: a change or a cancellation shows as a card; a recap or an event shows as a toast.
-    // - No action: the toast goes to the side tab after 8 seconds. On the next page, the notice is in the side tab with an unread dot.
-    // - Viewed (the link): the tab stays, with no dot. Closed (×): the notice is gone on every page.
-    // The state of each message is kept for each message, so a new notice starts again with the first visit.
-    var nTimer = null;
-    function nKey() { return "nstate-" + root.dataset.nmsg; }
-    function nState(v) {
-      if (v !== undefined) save(nKey(), v);
-      return read(nKey(), "new");
-    }
     function startNotice() {
       clearTimeout(nTimer);
-      root.dataset.nread = "false";
-      root.dataset.ngone = "false";
-      if (root.dataset.nstyle !== "auto" || root.dataset.notice === "none") {
-        root.dataset.nview = root.dataset.nstyle === "auto" ? "toast" : root.dataset.nstyle;
-        showState();
-        return;
-      }
-      var st = nState();
-      if (st === "closed") root.dataset.ngone = "true";
-      if (st === "new") {
-        nState("seen");
-        if (root.dataset.notice === "alert") {
-          root.dataset.nview = "card";
-        } else {
-          root.dataset.nview = "toast";
-          nTimer = setTimeout(dockToast, 8000);
-        }
-      } else {
-        root.dataset.nview = "side";
-        root.dataset.nread = String(st === "viewed");
+      var list = fillNotice();
+      var fresh = list.filter(function (n) { return nState(n.key) === "new"; });
+      if (root.dataset.nstyle === "auto" && fresh.length) {
+        fresh.forEach(function (n) { nState(n.key, "seen"); });
+        if (root.dataset.notice !== "alert") nTimer = setTimeout(dockToast, 8000);
       }
       showState();
     }
-    // The toast flies to the right edge and shrinks into the side tab. Then the tab pops out with a short glow.
+    // The toast flies to the right edge (the bell on a phone) and shrinks into the side tab. Then the tab moves once.
     function dockToast() {
-      var bar = document.querySelector("[data-notice-bar]");
       var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
       var finish = function () {
         root.dataset.nview = "side";
         showState();
-        var tab = document.querySelector(".nside-tab");
         var bellEl = document.querySelector(".nbell");
         if (bellEl && bellEl.offsetParent && !still && bellEl.animate) {
           bellEl.animate([
@@ -755,15 +782,11 @@
             { transform: "scale(1) rotate(0)" }
           ], { duration: 700, easing: "ease-out" });
         } else if (tab && !still && tab.animate) {
-          tab.animate([
-            { transform: "scale(1.2)" },
-            { transform: "scale(1)" }
-          ], { duration: 650, easing: "cubic-bezier(0.3, 1.6, 0.5, 1)" });
+          tab.animate([{ transform: "scale(1.2)" }, { transform: "scale(1)" }], { duration: 650, easing: "cubic-bezier(0.3, 1.6, 0.5, 1)" });
         }
       };
       if (!bar || still || !bar.animate) { finish(); return; }
       var r = bar.getBoundingClientRect();
-      // The target: the bell in the header on a phone, the side tab at the right edge on a wide screen.
       var bell = document.querySelector(".nbell");
       var phone = matchMedia("(max-width: 760px)").matches && bell && bell.offsetParent;
       var tx = innerWidth - 18, ty = innerHeight / 2;
@@ -777,45 +800,140 @@
       ], { duration: 700, easing: "cubic-bezier(0.55, 0, 0.35, 1)" }).onfinish = finish;
     }
     function showState() {
-      if (typeof placeSide === "function") placeSide();
+      placeSide();
       var out = document.querySelector(".dv-nstate");
-      if (out) out.textContent = root.dataset.nstyle === "auto" && root.dataset.notice !== "none" ? "now: " + (root.dataset.ngone === "true" ? "closed" : root.dataset.nview) : "";
+      if (out) out.textContent = root.dataset.notice !== "none" ? "now: " + root.dataset.nview + " · " + root.dataset.ncount + " active" : "";
     }
-    var nlink = document.querySelector(".notice .nlink");
-    if (nlink) nlink.addEventListener("click", function () {
-      if (root.dataset.nstyle === "auto") nState("viewed");
+    if (bar) bar.addEventListener("click", function (event) {
+      var row = event.target.closest(".nrow");
+      if (!row) return;
+      if (event.target.closest(".nlink")) nState(row.dataset.key, "viewed");
+      if (event.target.closest(".nmore")) {
+        clearTimeout(nTimer);
+        root.dataset.nview = "side";
+        openList(true);
+        showState();
+      }
+      if (event.target.closest(".nclose")) {
+        clearTimeout(nTimer);
+        nState(row.dataset.key, "closed");
+        var popup = root.dataset.nview !== "side";
+        fillNotice();
+        // After a close in the card or the toast, the other Notices wait in the side tab.
+        if (popup && root.dataset.notice !== "none") root.dataset.nview = "side";
+        if (root.dataset.notice === "none") openList(false);
+        // Phone: the game bar comes back in the place of the closed card, with a short slide.
+        var gbar = document.querySelector(".gamebar");
+        if (gbar && popup) { gbar.classList.remove("bar-back"); void gbar.offsetWidth; gbar.classList.add("bar-back"); }
+        showState();
+        syncPanel();
+      }
+    });
+    document.addEventListener("click", function (event) {
+      if (root.dataset.nopen === "true" && !event.target.closest("[data-notice-bar], .nside-tab, .nbell")) openList(false);
     });
     var replay = document.querySelector(".dv-replay");
     if (replay) replay.addEventListener("click", function () {
-      ["recap", "event", "change", "cancel"].forEach(function (m) { save("nstate-" + m, "new"); });
+      Object.keys(NEXAMPLE).forEach(function (k) { save("nstate-" + NEXAMPLE[k].key, "new"); });
+      ownNotices().forEach(function (n) { save("nstate-" + n.key, "new"); });
       root.dataset.nopen = "false";
       startNotice();
-    });
-    var nclose = document.querySelector(".nclose");
-    if (nclose) nclose.addEventListener("click", function () {
-      // Phone: the game bar comes back in the place of the closed card, with a short slide.
-      var gbar = document.querySelector(".gamebar");
-      if (gbar) { gbar.classList.remove("bar-back"); void gbar.offsetWidth; gbar.classList.add("bar-back"); }
-      // The bar was hidden, so it starts again at the next game.
-      setTimeout(function () {
-        var tr = document.querySelector(".gtrack"), nx = tr && tr.querySelector(".gtile.next");
-        if (nx && matchMedia("(max-width: 760px)").matches) tr.scrollLeft = nx.offsetLeft - tr.offsetLeft;
-      }, 0);
-      if (root.dataset.nstyle === "auto") {
-        clearTimeout(nTimer);
-        nState("closed");
-        root.dataset.ngone = "true";
-        showState();
-        return;
-      }
-      root.dataset.notice = root.dataset.nmsg = "none";
-      save("notice", "none");
-      save("nmsg", "none");
       syncPanel();
     });
-    fillNotice();
     startNotice();
     syncPanel();
+
+    // Manager Notice page: the Manager's Notices, and the automatic ones. "several" in the mockup panel shows them all.
+    var nForm = document.querySelector("[data-notice-form]");
+    var nRows = document.querySelector("[data-notice-rows]");
+    function drawAdmin() {
+      if (!nRows) return;
+      var own = ownNotices();
+      var auto = [NEXAMPLE.recap, NEXAMPLE.short];
+      var row = function (n, isAuto) {
+        var hidden = read("nhide-" + n.key, "") === "1";
+        return '<tr data-key="' + esc(n.key) + '"><td><span class="ntag-mini" data-kind="' + n.kind + '">' + NTAG[n.kind] + '</span></td>' +
+          '<td>' + esc(n.text) + (n.link ? ' <small class="muted">→ ' + esc(n.linkText || n.link) + '</small>' : "") + '</td>' +
+          '<td class="muted">' + (isAuto ? (n.kind === "recap" ? "Until the next Game starts or a newer Recap" : "Until the next Game starts or the next Short") : (n.ends ? "Until " + esc(n.ends) : "Until removed")) + '</td>' +
+          '<td class="n">' + (isAuto
+            ? '<button type="button" class="ghost small" data-auto-toggle>' + (hidden ? "Show it" : "Remove early") + '</button>'
+            : '<button type="button" class="ghost small" data-edit>Edit</button> <button type="button" class="ghost small" data-remove>Remove</button>') + '</td></tr>';
+      };
+      nRows.innerHTML = own.map(function (n) { return row(n, false); }).join("") + auto.map(function (n) { return row(n, true); }).join("");
+    }
+    if (nRows) nRows.addEventListener("click", function (event) {
+      var tr = event.target.closest("tr");
+      if (!tr) return;
+      if (event.target.closest("[data-edit]")) {
+        var n = ownNotices().filter(function (x) { return x.key === tr.dataset.key; })[0];
+        if (n && nForm) editNotice(n);
+        return;
+      }
+      if (event.target.closest("[data-remove]")) {
+        save("nlist", JSON.stringify(ownNotices().filter(function (n) { return n.key !== tr.dataset.key; })));
+      }
+      if (event.target.closest("[data-auto-toggle]")) {
+        save("nhide-" + tr.dataset.key, read("nhide-" + tr.dataset.key, "") === "1" ? "" : "1");
+      }
+      save("nmsg", "multi");
+      drawAdmin();
+      fillNotice();
+      syncPanel();
+    });
+    // Edit: the form takes the Notice. Save keeps its place and its state for visitors, unless "Announce it again" is on.
+    var editing = null;
+    function setEditing(key) {
+      editing = key;
+      var on = key !== null;
+      document.querySelector("[data-notice-title]").textContent = on ? "Edit the Notice" : "Add a Notice";
+      document.querySelector("[data-notice-submit]").textContent = on ? "Save the changes" : "Add the Notice";
+      document.querySelector("[data-notice-cancel]").hidden = !on;
+      document.querySelector("[data-edit-only]").hidden = !on;
+      nForm.elements.again.checked = false;
+    }
+    function editNotice(n) {
+      var f = nForm.elements;
+      f.kind.value = n.kind;
+      f.text.value = n.text;
+      f.linkText.value = n.linkText || "";
+      f.linkUrl.value = n.link || "";
+      f.endsOn.value = n.ends || "";
+      setEditing(n.key);
+      nForm.scrollIntoView({ behavior: "smooth", block: "center" });
+      f.text.focus();
+    }
+    if (nForm) {
+      document.querySelector("[data-notice-cancel]").addEventListener("click", function () {
+        nForm.reset();
+        setEditing(null);
+      });
+      nForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var f = nForm.elements;
+        var n = {
+          key: editing && !f.again.checked ? editing : "m" + Date.now(),
+          kind: f.kind.value,
+          text: f.text.value.trim(),
+          linkText: f.linkText.value.trim(),
+          link: f.linkUrl.value.trim(),
+          ends: f.endsOn.value
+        };
+        var list = ownNotices();
+        var at = list.map(function (x) { return x.key; }).indexOf(editing);
+        if (editing !== null && at >= 0) list[at] = n;
+        else list.push(n);
+        save("nlist", JSON.stringify(list));
+        setEditing(null);
+        save("nmsg", "multi");
+        save("nstyle", "auto");
+        var done = document.querySelector("[data-notice-saved]");
+        if (done) done.hidden = false;
+        drawAdmin();
+        fillNotice();
+        syncPanel();
+      });
+    }
+    drawAdmin();
 
     // Schedule calendar: one panel for each month.
     var months = Array.prototype.slice.call(document.querySelectorAll("[data-month]"));
@@ -968,9 +1086,10 @@ document.addEventListener("DOMContentLoaded", () => {
   function cells(t) {
     const [y, m, d] = t.date.split("-").map(Number);
     const c = t.amt, k = t.kind, dash = '<td class="n muted">–</td>';
-    const owes = k === "Charge" ? `<td class="n bal owes">+${usd(c)}</td>` : dash;
-    const paid = k === "Payment" ? `<td class="n bal credit">${usd(c)}</td>` : dash;
-    const fund = k === "Payment" || k === "Income" ? `<td class="n bal credit">+${usd(c)}</td>` : k === "League Fee" || k === "Expense" ? `<td class="n bal owes">-${usd(c)}</td>` : dash;
+    const owes = k === "Charge" ? `<td class="n">${usd(c)}</td>` : dash;
+    const paid = k === "Payment" ? `<td class="n">${usd(c)}</td>` : dash;
+    // The Team Fund as in an account book: money out is red and in parentheses.
+    const fund = k === "Payment" || k === "Income" ? `<td class="n fund-amt">${usd(c)}</td>` : k === "League Fee" || k === "Expense" ? `<td class="n fund-amt neg">(${usd(c)})</td>` : dash;
     const sub = k === "Payment" ? t.method : t.note;
     const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(y, m - 1, d).getDay()];
     return `<td class="date">${wd}, ${months[m - 1]} ${d}<small>${y}</small></td><td><span class="tag k-${kinds[k]}">${k}</span></td>` +

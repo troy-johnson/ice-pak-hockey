@@ -27,6 +27,13 @@ NAME_FIXES = {
     "Reid Jacobsen": "Reid Jacobson",
     "William Bywater": "Liam Bywater",
 }
+# A Player who played under another Player's name in one Game: the date, then the name on the Scoresheet and the
+# Player who played. Troy confirmed on 2026-11-20 that Charlie Capps played as Matthew Williamson against the Night Owls.
+# Troy confirmed on 2026-11-20 that Ari Rotell played as Liam Bywater against the Air Pirates.
+GAME_NAME_FIXES = {
+    "2026-11-08": {"Matthew Williamson": "Charlie Capps"},
+    "2026-11-15": {"Liam Bywater": "Ari Rotell"},
+}
 # GameSheet team names that differ from the site opponents.
 OPPONENT_FIXES = {}
 # Penalty codes of the records that have no label. The names follow the most common names in the site database.
@@ -87,6 +94,11 @@ def clock(value):
     return f"{int(minutes)}:{seconds}"
 
 
+def is_bench_minor(name):
+    """Too many players on the ice is a bench minor. The site keeps it as a team penalty with no Player."""
+    return "too many" in name.lower()
+
+
 def infraction(penalty):
     label = penalty.get("label")
     if label:
@@ -112,7 +124,8 @@ def game_sql(record):
     )
 
     lineup = data["lineups"][side]
-    names = {str(p["id"]): person_name(p) for p in lineup["players"] + lineup["goalies"]}
+    fixes = GAME_NAME_FIXES.get(day, {})
+    names = {str(p["id"]): fixes.get(person_name(p), person_name(p)) for p in lineup["players"] + lineup["goalies"]}
     box = data["boxScore"]
     out = [f"-- GameSheet {game['id']}: {day}, {opponent}"]
     out.append(f"DELETE FROM goals WHERE game_id = {game_ref};")
@@ -129,7 +142,8 @@ def game_sql(record):
         for penalty in box["penalties"][key]:
             detail = penalty["penalty"]
             person = None
-            if team == "ice-pak" and penalty["penalized"]["type"] == "players":
+            # A too-many-players penalty is a bench minor: the team gets it, not the Player who serves it.
+            if team == "ice-pak" and penalty["penalized"]["type"] == "players" and not is_bench_minor(infraction(detail)):
                 person = names.get(str(penalty["penalized"]["id"]))
             out.append(
                 "INSERT INTO penalties (game_id, team, period, clock, player_id, infraction, minutes) VALUES "

@@ -535,12 +535,13 @@ def kit_away():
     torso = []
     # The white panel. Its top edge is one subtle arc, highest at the centre, with a tight round corner where it
     # meets each sleeve seam (IMG_1544). The centre is 0.31 of the number height above the number; the ends are
-    # 4.2 units lower (IMG_1527).
+    # 4.2 units lower (IMG_1527). The proof yoke is one piece over both shoulders: its stripes are on the front edge.
     panel = dict(peak=6.0, drop=4.2, half_width=41.0, radius=3.0, col=c["white"])
-    # Hem: the navy mountain line, then white, grey, and light blue above it (IMG_1527 for the shape, IMG_1545 for the
-    # order and the widths: white is the widest, grey is the thinnest).
-    N = [(30, 80.5), (68.25, 96.6), (92.77, 82.1), (114.82, 98.13), (128.73, 89.3), (170, 104.2)]
-    hem = dict(pts=N, below=c["navy"], bands=[(c["white"], 0, 1.7), (c["grey"], 1.7, 2.3), (c["light"], 2.3, 3.52)])
+    # Hem (Away proof, Icepak(white).pdf): the navy mountain line from the proof, with the back number as the ruler (37.5 units high, top at 17.8).
+    # The proof piece ends at x = 54 and 148; the line goes on with the slope of its end segments to the template edges.
+    N = [(30, 75.3), (53.91, 84.77), (73.93, 92.74), (96.39, 78.78), (116.53, 95.69), (129.06, 85.63), (147.58, 93.66), (170, 103.4)]
+    # From the line up: white, grey, light blue. The widths are the proof bands at a slope of 0.4.
+    hem = dict(pts=N, below=c["navy"], bands=[(c["white"], 0, 1.92), (c["grey"], 1.92, 2.64), (c["light"], 2.64, 3.94)])
     # Sleeve, seen from the back: the stripe is nearest the cuff on the outer crease, runs up the sleeve to a corner
     # at 0.58 of the width, then goes almost straight across to the underarm (IMG_1546 and IMG_1527). From the shoulder
     # side: light blue, grey, white. The piping of the front seam is not on the back.

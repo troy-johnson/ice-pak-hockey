@@ -10,13 +10,16 @@ interface Props {
 
 const { title, crumb = title } = Astro.props;
 const path = Astro.url.pathname;
-const current = ["seasons", "ledger", "jerseys"].find((name) => path.startsWith(`/manager/${name}`)) ?? "players";
+const current =
+  path.replace(/\/$/, "") === "/manager"
+    ? "overview"
+    : (["seasons", "ledger", "jerseys", "notice"].find((name) => path.startsWith(`/manager/${name}`)) ?? "players");
 ---
 
 <Base title={`${title} · Ice Pak`} noindex manager current={current}>
   <div slot="band" class="band">
     <div class="wrap">
-      <p class="crumbs"><a href="/manager/players">Manager</a> / {crumb}</p>
+      <p class="crumbs"><a href="/manager">Manager</a> / {crumb}</p>
       <div class="title-row">
         <h1>{title}</h1>
         <slot name="actions" />

@@ -26,3 +26,8 @@ export function date(data: FormData, name: string): string | null {
 export function dollars(amount: number): string {
   return (amount / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
+
+/** A dollar amount as an accountant writes it: a negative amount is in parentheses, for example ($2,048.95). */
+export function accounting(amount: number): string {
+  return amount < 0 ? `(${dollars(-amount)})` : dollars(amount);
+}

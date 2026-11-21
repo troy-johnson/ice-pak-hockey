@@ -2,6 +2,7 @@
 import { env } from "cloudflare:workers";
 import { all, run } from "./db";
 import type { FeeAnswer, LedgerEntry, LedgerKind, LockedSeason } from "./ledger";
+import type { ManagerNoticeKind, ManagerNoticeRow } from "./notices";
 import type { PriorityTier } from "./roster";
 
 const LETTER_POSITIONS = { F: "forward", D: "defense", G: "goalie" } as const;
@@ -113,11 +114,12 @@ export const KITS = ["home", "away", "third"] as const;
 export type Kit = (typeof KITS)[number];
 export const KIT_LABELS: Record<Kit, string> = { home: "Home", away: "Away", third: "Heritage" };
 /** The statuses of a Player's jersey. A Sub Jersey has the status "team". */
-export const JERSEY_STATUSES = ["paid", "owes", "loan"] as const;
+export const JERSEY_STATUSES = ["paid", "owes", "lent", "loan"] as const;
 export type JerseyStatus = (typeof JERSEY_STATUSES)[number] | "team";
 export const JERSEY_STATUS_LABELS: Record<JerseyStatus, string> = {
   paid: "Owns · paid",
   owes: "Owns · owes",
+  lent: "Owns · lent to team",
   loan: "On loan",
   team: "Sub Jersey",
 };
@@ -167,4 +169,57 @@ export function deleteJersey(id: number): Promise<void> {
   return run("DELETE FROM jerseys WHERE id = ?", id);
 }
 
+export interface NoticeFields {
+  kind: ManagerNoticeKind;
+  text: string;
+  linkText: string;
+  linkUrl: string;
+  endsOn: string | null;
+}
+
+/** The Notices of the Managers, newest first. */
+export function listNotices(): Promise<ManagerNoticeRow[]> {
+  return all(
+    "SELECT id, kind, text, link_text AS linkText, link_url AS linkUrl, ends_on AS endsOn, version FROM notices ORDER BY id DESC",
+  );
+}
+
+export function addNotice(notice: NoticeFields, now: string): Promise<void> {
+  return run(
+    "INSERT INTO notices (kind, text, link_text, link_url, ends_on, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    notice.kind,
+    notice.text,
+    notice.linkText,
+    notice.linkUrl,
+    notice.endsOn,
+    now,
+  );
+}
+
+/** Changes a Notice. With `again`, the new version shows it as new to every visitor. */
+export function updateNotice(id: number, notice: NoticeFields, again: boolean): Promise<void> {
+  return run(
+    "UPDATE notices SET kind = ?, text = ?, link_text = ?, link_url = ?, ends_on = ?, version = version + ? WHERE id = ?",
+    notice.kind,
+    notice.text,
+    notice.linkText,
+    notice.linkUrl,
+    notice.endsOn,
+    again ? 1 : 0,
+    id,
+  );
+}
+
+export function deleteNotice(id: number): Promise<void> {
+  return run("DELETE FROM notices WHERE id = ?", id);
+}
+
+/** Removes an automatic Notice early, or shows it again. */
+export function hideAutoNotice(key: string, hide: boolean): Promise<void> {
+  return hide
+    ? run("INSERT INTO notice_hidden (key) VALUES (?) ON CONFLICT (key) DO NOTHING", key)
+    : run("DELETE FROM notice_hidden WHERE key = ?", key);
+}
+
 export type { LedgerKind };
+

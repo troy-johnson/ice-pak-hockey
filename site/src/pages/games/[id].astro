@@ -288,7 +288,7 @@ const neighbour = (other: (typeof games)[number]) =>
                         <span class="what">
                           <b>
                             {penalty.team === "ice-pak" ? (
-                              player ? <a href={`/players/${penalty.playerId}`}>{player}</a> : "Ice Pak"
+                              player ? <a href={`/players/${penalty.playerId}`}>{player}</a> : "Ice Pak bench"
                             ) : (
                               opponentName(game.opponent)
                             )}

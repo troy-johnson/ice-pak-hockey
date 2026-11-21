@@ -31,6 +31,10 @@ DATE_FIXES = {"bluedevils_01252025": "2026-01-25"}
 NAME_FIXES = {"Johnny Holmes": "Jonny Holmes", "Robert Kramer": "Rob Kramer"}
 # Short file names use the display name of HHG.
 SHORT_NAME_FIXES = {"JD Mohr": "John David Mohr"}
+# HHG Games whose goals and penalties were corrected on the site from the paper Scoresheet. Troy checked them on
+# 2026-11-20: Jan 4, 2026 (HHG has a crossed-out Buzz Light Beer goal) and Jan 25, 2026 (HHG has John Pereira for Quinn
+# Pereira, and few assists). The import leaves their goals and penalties as they are.
+HAND_CORRECTED = {"buzzlightbeers_01042026", "bluedevils_01252025"}
 # HHG team names that differ from the site opponents.
 OPPONENT_FIXES = {"Buzz Light Beers": "Buzz Light Beer", "Yetis": "The Yetis"}
 
@@ -135,9 +139,11 @@ def main():
                 goals.append({"team": team, "period": event["period"] or 1, "clock": event["clock"] or "", "scorer": person,
                               "assists": (assists + [None, None])[:2], "video": ""})
             else:
+                # Too many players on the ice is a bench minor: the team gets it, not the Player who serves it.
+                bench_minor = "too many" in (event["infraction"] or "").lower()
                 penalties.append(
                     "INSERT INTO penalties (game_id, team, period, clock, player_id, infraction, minutes) VALUES "
-                    f"({game_ref}, {quote(team)}, {event['period'] or 1}, {quote(event['clock'] or '')}, {player_ref(person)}, "
+                    f"({game_ref}, {quote(team)}, {event['period'] or 1}, {quote(event['clock'] or '')}, {player_ref(None if bench_minor else person)}, "
                     f"{quote((event['infraction'] or '').title())}, {event['minutes'] or 0});"
                 )
         # Each Short goes to the next goal of its scorer, in game order.
@@ -150,8 +156,12 @@ def main():
             else:
                 print(f"warning: {game_id}: no goal for the Short {short['file']}", file=sys.stderr)
 
-        out.append(f"DELETE FROM goals WHERE game_id = {game_ref};")
-        out.append(f"DELETE FROM penalties WHERE game_id = {game_ref};")
+        if game_id in HAND_CORRECTED:
+            # The site has the corrected Box Score of this Game: the import leaves its goals and penalties as they are.
+            goals, penalties = [], []
+        else:
+            out.append(f"DELETE FROM goals WHERE game_id = {game_ref};")
+            out.append(f"DELETE FROM penalties WHERE game_id = {game_ref};")
         for goal in goals:
             out.append(
                 "INSERT INTO goals (game_id, team, period, clock, scorer_id, assist_1_id, assist_2_id, video_url, video_is_short) VALUES "

@@ -1,7 +1,8 @@
 // The Site Snapshot: all the data of the public pages in one value, and the reads of the pages from it.
 // site-data.ts reads it from D1 as one row. These functions do no I/O.
 
-import type { GameSummary, GameType, Opponent, Side } from "./game-format";
+import { headline, type GameSummary, type GameType, type Opponent, type Side } from "./game-format";
+import { activeNotices, type ManagerNoticeRow, type Notice } from "./notices";
 import type { Position } from "./roster";
 import type { StatData, Team } from "./stats";
 
@@ -26,10 +27,13 @@ export interface GameRow {
   headline: string;
   recapUrl: string;
   recapImage: string;
+  /** When YouTube posted the Recap, in Utah time. */
+  recapPostedAt: string | null;
 }
 
 /** A goal row, in the order of game_id, period, id. */
 export interface GoalRow {
+  id: number;
   gameId: number;
   team: Team;
   period: number;
@@ -39,6 +43,8 @@ export interface GoalRow {
   assist2Id: number | null;
   videoUrl: string;
   videoIsShort: number;
+  /** When YouTube posted the Short, in Utah time. */
+  videoPostedAt: string | null;
 }
 
 /** A penalty row, in the order of game_id, period, id. */
@@ -66,6 +72,12 @@ export interface RosterEntry {
   isGoalie: boolean;
 }
 
+/** One Jersey that a Player has: the Kit and the number. The status and the size are for the Managers only. */
+export interface PublicJersey {
+  kit: "home" | "away" | "third";
+  number: number | null;
+}
+
 export interface PublicLeagueSeason {
   id: number;
   name: string;
@@ -82,10 +94,14 @@ export interface SnapshotRows {
   players: PublicPlayer[];
   rosters: { leagueSeasonId: number; playerId: number; isGoalie: number }[];
   leagueSeasons: PublicLeagueSeason[];
+  jerseys: ({ playerId: number } & PublicJersey)[];
+  /** The Notices of the Managers, and the keys of the automatic Notices that a Manager removed early. */
+  notices: ManagerNoticeRow[];
+  noticeHidden: { key: string }[];
 }
 
 /** A stored snapshot with a different format is stale after a deploy. */
-export const SNAPSHOT_FORMAT = 1;
+export const SNAPSHOT_FORMAT = 4;
 
 export interface BoxGoal {
   team: Team;
@@ -127,6 +143,12 @@ export interface SiteData {
   rosters: RosterEntry[];
   /** The League Seasons, newest first. A League Season with no start date is a coming one. */
   leagueSeasons: PublicLeagueSeason[];
+  /** The Jerseys of each Player, in the Kit order home, away, third. A Player with no Jersey is not in the map. */
+  jerseys: Map<number, PublicJersey[]>;
+  /** The Notices that show at a moment (Utah time), the most important first. */
+  notices(now: string, override?: { managerNotices: ManagerNoticeRow[]; hidden: string[] }): Notice[];
+  /** The automatic Notices at a moment, with the ones that a Manager removed early, for the Manager page. */
+  autoNotices(now: string): (Notice & { hidden: boolean })[];
   boxScore(gameId: number): { goals: BoxGoal[]; penalties: BoxPenalty[]; players: number[] };
   /** The goals that a Player scored, newest first. */
   playerGoals(playerId: number): PlayerGoal[];
@@ -134,6 +156,18 @@ export interface SiteData {
 
 function assistIds(goal: GoalRow): number[] {
   return [goal.assist1Id, goal.assist2Id].filter((id): id is number => id !== null);
+}
+
+const KIT_ORDER = ["home", "away", "third"];
+
+function jerseysByPlayer(rows: SnapshotRows["jerseys"]): Map<number, PublicJersey[]> {
+  const result = new Map<number, PublicJersey[]>();
+  const sorted = [...rows].sort((a, b) => KIT_ORDER.indexOf(a.kit) - KIT_ORDER.indexOf(b.kit));
+  for (const { playerId, kit, number } of sorted) {
+    if (!result.has(playerId)) result.set(playerId, []);
+    result.get(playerId)!.push({ kit, number });
+  }
+  return result;
 }
 
 export function siteData(rows: SnapshotRows): SiteData {
@@ -183,6 +217,33 @@ export function siteData(rows: SnapshotRows): SiteData {
     players: new Map(rows.players.map((player) => [player.id, player])),
     rosters: rows.rosters.map((row) => ({ ...row, isGoalie: row.isGoalie === 1 })),
     leagueSeasons: rows.leagueSeasons,
+    jerseys: jerseysByPlayer(rows.jerseys),
+    autoNotices(now) {
+      const hidden = new Set(rows.noticeHidden.map((row) => row.key));
+      return this.notices(now, { managerNotices: [], hidden: [] }).map((notice) => ({ ...notice, hidden: hidden.has(notice.key) }));
+    },
+    notices(now, override?: { managerNotices: ManagerNoticeRow[]; hidden: string[] }) {
+      const players = new Map(rows.players.map((player) => [player.id, player]));
+      const posted = new Map(rows.games.map((row) => [row.id, row.recapPostedAt]));
+      return activeNotices({
+        managerNotices: override?.managerNotices ?? rows.notices,
+        hidden: override?.hidden ?? rows.noticeHidden.map((row) => row.key),
+        games: games.map((game) => ({
+          id: game.id,
+          startsAt: game.startsAt,
+          headline: headline(game),
+          recapUrl: game.recapUrl,
+          recapPostedAt: posted.get(game.id) ?? null,
+        })),
+        shorts: rows.goals.flatMap((goal) => {
+          const player = goal.scorerId === null ? undefined : players.get(goal.scorerId);
+          return goal.team === "ice-pak" && goal.videoIsShort === 1 && goal.videoPostedAt && player
+            ? [{ goalId: goal.id, gameId: goal.gameId, scorer: `${player.firstName} ${player.lastName}`, postedAt: goal.videoPostedAt }]
+            : [];
+        }),
+        now,
+      });
+    },
     boxScore(gameId) {
       return {
         goals: rows.goals
