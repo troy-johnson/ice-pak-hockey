@@ -7411,7 +7411,7 @@ form.sync {
   margin-top: 2px;
 }
 
-/* Roster Builder: each card has a list to move it or to remove it. Drag also moves it, on a screen with a mouse. */
+/* Roster Builder: on mobile, each card has a list to move it or to remove it. On desktop, drag moves it. */
 /* The list sits at the right end of the name row. */
 
 /* It has the size and the shape of the season list above, and sits at the top of the card. */
@@ -7434,6 +7434,36 @@ form.sync {
 .board .pcard > span:not(.av) {
   flex: 1 1 0;
   min-width: 70px;
+}
+
+/* Desktop: drag only. The drop area under the board removes the answer. */
+.remove-drop {
+  margin-top: 10px;
+  padding: 14px;
+  border: 2px dashed var(--rule);
+  color: var(--frost);
+  font: 600 12px/1.2 var(--body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.remove-drop.over {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+@media (min-width: 761px) {
+  .board .pcard select.pc-move {
+    display: none;
+  }
+}
+
+/* Mobile: the list on each card, and no drag. */
+@media (max-width: 760px) {
+  .remove-drop {
+    display: none;
+  }
 }
 
 @media (max-width: 560px) {
