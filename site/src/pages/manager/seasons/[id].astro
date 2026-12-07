@@ -24,6 +24,7 @@ import {
   LABELS,
   oneOf,
   positionCounts,
+  PRIORITY_TIERS,
   ROSTER_ANSWERS,
   rosterStatus,
   rosterStatuses,
@@ -47,6 +48,12 @@ if (Astro.request.method === "POST") {
     const playerId = count(data, "playerId") || count(data, "id");
     await setRosterAnswer(id, playerId, oneOf(text(data, "answer") || text(data, "value"), ROSTER_ANSWERS));
     return new Response(null, { status: 204 });
+  }
+  if (intent === "add") {
+    const playerId = count(data, "playerId");
+    const answer = oneOf(text(data, "answer"), ROSTER_ANSWERS);
+    if (playerId && answer) await setRosterAnswer(id, playerId, answer);
+    return Astro.redirect(Astro.url.pathname);
   }
   if (intent === "goalie") {
     await setRosterGoalie(id, count(data, "playerId"), text(data, "goalie") === "yes");
@@ -162,10 +169,13 @@ const targets = [
   { label: "G", have: counts.goalie, target: leagueSeason.targetGoalies },
 ];
 
-const columns: { answer: RosterAnswer | "none"; label: string }[] = [
-  ...ROSTER_ANSWERS.map((answer) => ({ answer, label: LABELS[answer] })),
-  { answer: "none", label: "No answer" },
-];
+// The board shows only the Players with a Roster Answer. The "Add a Player" list has each other Player in the Player Bank.
+const columns = ROSTER_ANSWERS.map((answer) => ({ answer, label: LABELS[answer] }));
+const unanswered = players.filter((player) => player.answer === null);
+const TIER_GROUPS = [
+  ...PRIORITY_TIERS.map((tier) => ({ label: LABELS[tier], list: unanswered.filter((player) => player.priorityTier === tier) })),
+  { label: "No tier", list: unanswered.filter((player) => player.priorityTier === null) },
+].filter((group) => group.list.length > 0);
 const message = chaseMessage(title, players);
 const POSITION_NAMES: Record<string, string> = { F: "Forward", D: "Defense", G: "Goalie" };
 const positionText = (positions: string | undefined, isGoalie: boolean) => {
@@ -251,7 +261,7 @@ const STATUS_LABELS = { "full-time": "Full-time", "part-time": "Part-time", goal
         <label>Defense <input name="targetDefense" inputmode="numeric" size="3" /></label>
         <label>Goalies <input name="targetGoalies" inputmode="numeric" size="3" /></label>
       </div>
-      <p class="muted small">Each Player in the Player Bank starts under "No answer" in the Roster Builder.</p>
+      <p class="muted small">The Roster Builder starts empty. Add each Player from the Player Bank with the "Add a Player" list.</p>
       <div class="actions">
         <button type="submit" class="button">Create the season</button>
         <button type="button" class="ghost" data-close="new-season">Cancel</button>
@@ -358,10 +368,43 @@ const STATUS_LABELS = { "full-time": "Full-time", "part-time": "Part-time", goal
           {counts.unknown > 0 && ` · ${counts.unknown} with no position`}
         </span>
       </div>
+      {
+        unanswered.length > 0 && (
+          <form class="card add-form add-player" method="POST">
+            <input type="hidden" name="intent" value="add" />
+            <label>
+              <span>
+                Add a Player <span class="count">· {unanswered.length} with no answer</span>
+              </span>
+              <select name="playerId" required>
+                <option value="">Select a Player</option>
+                {TIER_GROUPS.map((group) => (
+                  <optgroup label={group.label}>
+                    {group.list.map((player) => (
+                      <option value={player.id}>
+                        {player.firstName} {player.lastName} · {positionText(player.positions, player.isGoalie)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <label>
+              Answer
+              <select name="answer">
+                {columns.map((column) => (
+                  <option value={column.answer}>{column.label}</option>
+                ))}
+              </select>
+            </label>
+            <button class="button">Add</button>
+          </form>
+        )
+      }
       <div class="board">
         {
           columns.map((column) => {
-            const list = players.filter((player) => (player.answer ?? "none") === column.answer);
+            const list = players.filter((player) => player.answer === column.answer);
             return (
               <div class="col card" data-drop={column.answer}>
                 <div class="col-head">
@@ -385,10 +428,11 @@ const STATUS_LABELS = { "full-time": "Full-time", "part-time": "Part-time", goal
                       </span>
                       <select class="pc-move" aria-label={`Answer of ${player.firstName} ${player.lastName}`} data-field="answer" data-id={player.id}>
                         {columns.map((other) => (
-                          <option value={other.answer === "none" ? "" : other.answer} selected={other.answer === column.answer}>
+                          <option value={other.answer} selected={other.answer === column.answer}>
                             {other.label}
                           </option>
                         ))}
+                        <option value="">Remove</option>
                       </select>
                     </li>
                   ))}

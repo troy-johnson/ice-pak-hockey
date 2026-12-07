@@ -2947,9 +2947,26 @@ tr.dragging td,
 /* Roster Builder: one column for each Roster Answer */
 .board {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   align-items: start;
+}
+
+/* Roster Builder: the "Add a Player" list, above the board. */
+.add-player {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: 10px;
+}
+
+.add-player label:first-of-type {
+  flex: 1 1 280px;
+}
+
+.add-player .count {
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .board .col {
@@ -7394,26 +7411,34 @@ form.sync {
   margin-top: 2px;
 }
 
-/* Roster Builder: each card has a list to move it, for a phone, where drag does not work. */
+/* Roster Builder: each card has a list to move it or to remove it. Drag also moves it, on a screen with a mouse. */
 /* The list sits at the right end of the name row. */
 
 /* It has the size and the shape of the season list above, and sits at the top of the card. */
+/* In a narrow column, the list goes to a second row, so that it stays inside the card. */
+.board .pcard {
+  flex-wrap: wrap;
+}
+
 .board .pcard select.pc-move {
   flex: none;
   align-self: flex-start;
+  max-width: 100%;
+  height: 34px;
   margin-left: auto;
+  font-size: 14px;
+  line-height: 34px;
   background-color: var(--panel);
+}
+
+.board .pcard > span:not(.av) {
+  flex: 1 1 0;
+  min-width: 70px;
 }
 
 @media (max-width: 560px) {
   .board {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .pcard .pc-move {
-    display: none;
   }
 }
 
