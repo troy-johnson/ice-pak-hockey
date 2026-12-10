@@ -21,6 +21,10 @@ export interface LeagueSeason {
   fullTimeFee: number | null;
   partTimeFee: number | null;
   feeLockedOn: string | null;
+  /** The link that adds a Player to the Bond roster, or "". */
+  bondInviteUrl: string;
+  /** The last day to register in Bond. */
+  registerBy: string | null;
 }
 
 export interface BankPlayer {
@@ -43,13 +47,17 @@ export type PlayerFields = Pick<
   "firstName" | "lastName" | "position" | "priorityTier" | "priorityOrder" | "note"
 >;
 
-export type LeagueSeasonFields = Omit<LeagueSeason, "id" | "leagueShortName" | "fullTimeFee" | "partTimeFee" | "feeLockedOn">;
+export type LeagueSeasonFields = Omit<
+  LeagueSeason,
+  "id" | "leagueShortName" | "fullTimeFee" | "partTimeFee" | "feeLockedOn" | "bondInviteUrl" | "registerBy"
+>;
 
 const LEAGUE_SEASON_COLUMNS = `
   league_seasons.id, league_id AS leagueId, leagues.short_name AS leagueShortName, league_seasons.name,
   starts_on AS startsOn, league_fee AS leagueFee, target_forwards AS targetForwards,
   target_defense AS targetDefense, target_goalies AS targetGoalies,
-  full_time_fee AS fullTimeFee, part_time_fee AS partTimeFee, fee_locked_on AS feeLockedOn`;
+  full_time_fee AS fullTimeFee, part_time_fee AS partTimeFee, fee_locked_on AS feeLockedOn,
+  bond_invite_url AS bondInviteUrl, register_by AS registerBy`;
 
 // A League Season with no start date is the newest: a Manager has just made it.
 const NEWEST_FIRST = "starts_on IS NOT NULL, starts_on DESC, league_seasons.id DESC";
@@ -164,7 +172,7 @@ export function updatePlayer(id: number, fields: PlayerFields): Promise<void> {
 }
 
 /**
- * Deletes a Player with the Roster Answers and the Player Matches.
+ * Deletes a Player with the Roster Answers, the Bond registrations, and the Player Matches.
  * A Player with a Game, a goal, an assist, or a penalty stays, because the stats need the Player.
  */
 export async function deletePlayer(id: number): Promise<boolean> {
@@ -179,6 +187,7 @@ export async function deletePlayer(id: number): Promise<boolean> {
   }
   await env.DB.batch([
     env.DB.prepare("DELETE FROM roster_answers WHERE player_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM bond_registrations WHERE player_id = ?").bind(id),
     env.DB.prepare("DELETE FROM player_matches WHERE player_id = ?").bind(id),
     env.DB.prepare("DELETE FROM players WHERE id = ?").bind(id),
   ]);

@@ -42,6 +42,9 @@ _Avoid_: Signup, Registration
 **Roster Answer**: A Player's reply for a coming League Season: full-time, part-time, sub only, out, or no answer.
 _Avoid_: RSVP, Response, Vote
 
+**Bond Registration**: A Player's sign-up with the rink in Bond, the system of Mammoth Ice Center, for one MIC League Season. Each Player who is in must have one, Subs too. It is separate from the Roster Answer.
+_Avoid_: Signup, Waiver
+
 **Target Count**: The number of Players by position that the Managers want on a Roster. The site shows it and does not enforce it.
 _Avoid_: Roster limit, Cap
 

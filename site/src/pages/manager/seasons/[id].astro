@@ -1,5 +1,5 @@
 ---
-// One League Season: the settings and the Fee Lock, the Roster Builder, the chase message, and the Payments.
+// One League Season: the settings and the Fee Lock, the Roster Builder, the chase message, the Bond registration, and the Payments.
 import Manager from "../../../layouts/Manager.astro";
 import {
   createLeague,
@@ -17,7 +17,19 @@ import { proposePlayerFees, MIN_FULL_TIME_COUNT } from "../../../lib/fees";
 import { cents, count, date, dollars, text } from "../../../lib/forms";
 import { leagueLabel, leagueSeasonLabel, plainDate, utahTime } from "../../../lib/game-format";
 import { balances, playerFees, PAYMENT_METHODS } from "../../../lib/ledger";
-import { addLedgerEntry, feeAnswers, listLedger, lockedSeasons, lockFee, unlockFee } from "../../../lib/manager-db";
+import {
+  addBondRegistrations,
+  addLedgerEntry,
+  feeAnswers,
+  listBondRegistrations,
+  listLedger,
+  lockedSeasons,
+  lockFee,
+  removeBondRegistration,
+  setBondSettings,
+  unlockFee,
+} from "../../../lib/manager-db";
+import { matchBondRoster, mustRegister, notRegistered, parseBondRoster, registrationMessage } from "../../../lib/registration";
 import {
   byPriority,
   chaseMessage,
@@ -39,6 +51,8 @@ if (!leagueSeason) return new Response("League Season not found", { status: 404 
 
 const today = utahTime(new Date()).slice(0, 10);
 let error = "";
+let bondError = "";
+const bondSection = `${Astro.url.pathname}#bond`;
 
 if (Astro.request.method === "POST") {
   const data = await Astro.request.formData();
@@ -99,6 +113,32 @@ if (Astro.request.method === "POST") {
       return Astro.redirect(Astro.url.pathname);
     }
   }
+  if (intent === "bond-settings") {
+    const inviteUrl = text(data, "bondInviteUrl");
+    if (inviteUrl && !/^https:\/\/([a-z0-9-]+\.)*bondsports\.co\//i.test(inviteUrl)) {
+      bondError = "Enter an invite link that starts with https://bondsports.co/.";
+    } else {
+      await setBondSettings(id, inviteUrl, date(data, "registerBy"));
+      return Astro.redirect(bondSection);
+    }
+  }
+  if (intent === "bond-roster") {
+    const { matched, unmatched } = matchBondRoster(parseBondRoster(text(data, "roster")), await listPlayers());
+    await addBondRegistrations(id, matched);
+    if (unmatched.length > 0) {
+      bondError = `Saved ${matched.length}. These names fit no single Player in the Player Bank: ${unmatched.join(", ")}.`;
+    } else if (matched.length === 0) {
+      bondError = "The text has no Bond roster. Copy the names and the Joined dates from the Bond roster page.";
+    } else {
+      return Astro.redirect(bondSection);
+    }
+  }
+  if (intent === "bond-mark") {
+    const playerId = count(data, "playerId");
+    if (text(data, "registered") === "yes") await addBondRegistrations(id, [{ playerId, joinedOn: today }]);
+    else await removeBondRegistration(id, playerId);
+    return Astro.redirect(bondSection);
+  }
   if (intent === "new-season") {
     const leagueId = count(data, "leagueId");
     const league = (await listLeagues()).find((each) => each.id === leagueId);
@@ -140,7 +180,7 @@ if (Astro.request.method === "POST") {
   }
 }
 
-const [leagues, allSeasons, players, bank, entries, answers, locked] = await Promise.all([
+const [leagues, allSeasons, players, bank, entries, answers, locked, registered] = await Promise.all([
   listLeagues(),
   listLeagueSeasons(),
   listBoardPlayers(id),
@@ -148,6 +188,7 @@ const [leagues, allSeasons, players, bank, entries, answers, locked] = await Pro
   listLedger(),
   feeAnswers(),
   lockedSeasons(),
+  listBondRegistrations(id),
 ]);
 players.sort(byPriority);
 const lastSeasonOf = new Map(bank.map((player) => [player.id, player.lastLeagueSeason]));
@@ -177,6 +218,16 @@ const TIER_GROUPS = [
   { label: "No tier", list: unanswered.filter((player) => player.priorityTier === null) },
 ].filter((group) => group.list.length > 0);
 const message = chaseMessage(title, players);
+
+// Bond registration: only Mammoth Ice Center uses Bond.
+const usesBond = leagueSeason.leagueShortName === "MIC";
+const missing = notRegistered(players, registered);
+const inBond = players.filter((player) => registered.has(player.id));
+const expected = players.filter(mustRegister).length;
+const bondMessage = registrationMessage(title, missing, leagueSeason.bondInviteUrl, leagueSeason.registerBy);
+const isLate = missing.length > 0 && leagueSeason.registerBy !== null && leagueSeason.registerBy < today;
+const shortDate = (day: string) => plainDate(`${day} 00:00`).replace(/, \d{4}$/, "");
+
 const POSITION_NAMES: Record<string, string> = { F: "Forward", D: "Defense", G: "Goalie" };
 const positionText = (positions: string | undefined, isGoalie: boolean) => {
   if (isGoalie) return "Goalie";
@@ -459,6 +510,93 @@ const STATUS_LABELS = { "full-time": "Full-time", "part-time": "Part-time", goal
         )
       }
     </section>
+
+    {
+      usesBond && (
+        <section id="bond">
+          <div class="sec-head">
+            <h2>Bond registration</h2>
+            <span class="muted">
+              {expected - missing.length} of {expected} registered
+              {leagueSeason.registerBy && ` · Due ${shortDate(leagueSeason.registerBy)}`}
+              {isLate && <span class="tag loss">Late</span>}
+            </span>
+          </div>
+          {bondError && (
+            <p class="error" role="alert">
+              {bondError}
+            </p>
+          )}
+          <div class="bond-cols">
+            {[
+              { label: "Not registered", list: missing, mark: "yes", action: "Mark registered" },
+              { label: "Registered", list: inBond, mark: "no", action: "Undo" },
+            ].map((group) => (
+              <div class="card bond-col">
+                <div class="col-head">
+                  <b>{group.label}</b>
+                  <span class="count">{group.list.length}</span>
+                </div>
+                <ul>
+                  {group.list.map((player) => (
+                    <li>
+                      <span>
+                        <b>
+                          {player.firstName} {player.lastName}
+                        </b>
+                        <small>
+                          {player.answer ? LABELS[player.answer] : "No answer"}
+                          {registered.has(player.id) && ` · Joined ${shortDate(registered.get(player.id)!)}`}
+                        </small>
+                      </span>
+                      <form method="POST">
+                        <input type="hidden" name="intent" value="bond-mark" />
+                        <input type="hidden" name="playerId" value={player.id} />
+                        <button class="ghost small" name="registered" value={group.mark} aria-label={`${group.action}: ${player.firstName} ${player.lastName}`}>
+                          {group.action}
+                        </button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <div class="card settings bond-tools">
+            <form method="POST">
+              <input type="hidden" name="intent" value="bond-roster" />
+              <label>
+                Paste the Bond roster
+                <textarea name="roster" rows="4" required placeholder="Copy the names and the Joined dates from the Bond roster page." />
+              </label>
+              <button class="button">Update from Bond</button>
+              <p class="muted small">This adds each Player in the text. It removes nobody.</p>
+            </form>
+            <form method="POST" class="fields">
+              <input type="hidden" name="intent" value="bond-settings" />
+              <label class="grow">
+                Invite link <input name="bondInviteUrl" type="url" value={leagueSeason.bondInviteUrl} />
+              </label>
+              <label>
+                Register by <input name="registerBy" type="date" value={leagueSeason.registerBy ?? ""} />
+              </label>
+              <button class="ghost">Save</button>
+            </form>
+          </div>
+          {bondMessage && (
+            <div class="card chase">
+              <div class="col-head">
+                <b>Message for BenchApp</b>
+                <button type="button" class="ghost small" data-copy="bond-chase">
+                  Copy
+                </button>
+              </div>
+              <p id="bond-chase">{bondMessage}</p>
+            </div>
+          )}
+        </section>
+      )
+    }
 
     <section>
       <div class="sec-head">

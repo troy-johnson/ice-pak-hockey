@@ -223,3 +223,32 @@ export function hideAutoNotice(key: string, hide: boolean): Promise<void> {
 
 export type { LedgerKind };
 
+
+/** The date that each Player registered in Bond for one League Season, by Player id. */
+export async function listBondRegistrations(seasonId: number): Promise<Map<number, string>> {
+  const rows = await all<{ playerId: number; registeredOn: string }>(
+    "SELECT player_id AS playerId, registered_on AS registeredOn FROM bond_registrations WHERE league_season_id = ?",
+    seasonId,
+  );
+  return new Map(rows.map((row) => [row.playerId, row.registeredOn]));
+}
+
+export async function addBondRegistrations(seasonId: number, registrations: { playerId: number; joinedOn: string }[]): Promise<void> {
+  if (registrations.length === 0) return;
+  await env.DB.batch(
+    registrations.map(({ playerId, joinedOn }) =>
+      env.DB.prepare(
+        `INSERT INTO bond_registrations (league_season_id, player_id, registered_on) VALUES (?, ?, ?)
+         ON CONFLICT (league_season_id, player_id) DO UPDATE SET registered_on = excluded.registered_on`,
+      ).bind(seasonId, playerId, joinedOn),
+    ),
+  );
+}
+
+export function removeBondRegistration(seasonId: number, playerId: number): Promise<void> {
+  return run("DELETE FROM bond_registrations WHERE league_season_id = ? AND player_id = ?", seasonId, playerId);
+}
+
+export function setBondSettings(seasonId: number, inviteUrl: string, registerBy: string | null): Promise<void> {
+  return run("UPDATE league_seasons SET bond_invite_url = ?, register_by = ? WHERE id = ?", inviteUrl, registerBy, seasonId);
+}
