@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 260">
+  <!-- The double-layer shoulder: a black cap on top of the sleeve. -->
+  <path fill="var(--accent, #000000)" d="M61 0H149C149 24 130 43 105 43C80 43 61 24 61 0Z"/>
+</svg>

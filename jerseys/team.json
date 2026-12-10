@@ -1,0 +1,36 @@
+{
+  "name": "Ice Pak",
+  "wordmark": "ICE PAK",
+  "font": "Graduate-Regular.ttf",
+  "player": "ICE PAK",
+  "number": "18",
+  "marks": {"crest-red": "crest-third.svg", "anniversary": "anniversary-patch.svg"},
+  "kits": {
+    "third": {
+      "current": {
+        "name": "Current Red",
+        "body": "#BF082F",
+        "ink": "#000000",
+        "accent": "#000000",
+        "crest": "crest-red",
+        "left_patch": "anniversary",
+        "right_patch": "anniversary",
+        "stripe": "none",
+        "collar": "plain",
+        "crest_size": 12,
+        "number_font": "third-digits.ttf",
+        "lettering": {
+          "name": false,
+          "outline": false,
+          "number": {"height": 12, "top": 10},
+          "sleeve": {"height": 4, "top": 5}
+        },
+        "art": {
+          "front": "art/current-red-front.svg",
+          "back": "art/current-red-back.svg",
+          "sleeve": "art/current-red-sleeve.svg"
+        }
+      }
+    }
+  }
+}

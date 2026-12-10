@@ -134,6 +134,8 @@ _Avoid_: Mode, Skin
 
 **Kit**: One of the team's three jerseys: home (dark blue), away (white), or third (red).
 
+**Jersey Design**: One look of a Kit in Jersey Lab: its colours, art, and lettering. Current Red is the Jersey Design of the third Kit that the team wears now. A new Jersey Design is a candidate to compare with it.
+
 **Jersey**: One real jersey of one Kit, with a number and a size. A Player has one Jersey of each Kit at most. Two Jerseys of one Kit can have the same number, for example two Heritage #16.
 
 **Sub Jersey**: A Jersey that belongs to the team, not to a Player. The team carries the Sub Jerseys to the games for a Sub or for a Player who forgot a Jersey.
