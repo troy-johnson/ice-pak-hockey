@@ -16,7 +16,7 @@
         "left_patch": "anniversary",
         "right_patch": "anniversary",
         "stripe": "none",
-        "collar": "plain",
+        "collar": "pentagon",
         "crest_size": 12,
         "number_font": "third-digits.ttf",
         "lettering": {

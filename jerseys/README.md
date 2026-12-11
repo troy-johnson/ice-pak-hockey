@@ -17,7 +17,7 @@ The third Kit as JOG made it. The sources are the JOG customer art approval form
 - Body PMS 200C, shown as `#BF082F`, the value in the JOG form. Black shoulders, collar, and numbers.
 - Crest 12 in tall. Back number 12 in, sleeve numbers 4 in, in JOG's Pro Block. No nameplate.
 - `third-digits.ttf` holds the digits only, traced from the JOG catalog.
-- The collar is a placeholder until Jersey Lab has the JOG Pentagon Neck.
+- JOG Pentagon Neck: a round opening with black binding and a pentagon insert of body cloth.
 
 ## Build
 
