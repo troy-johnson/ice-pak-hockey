@@ -5,6 +5,7 @@
   "player": "ICE PAK",
   "number": "18",
   "marks": {"crest-red": "crest-third.svg", "anniversary": "anniversary-patch.svg"},
+  "patch_inset": -0.25,
   "kits": {
     "third": {
       "current": {
