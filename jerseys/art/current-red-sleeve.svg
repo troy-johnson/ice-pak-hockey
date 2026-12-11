@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 260">
-  <!-- The double-layer shoulder: a black cap on top of the sleeve. -->
-  <path fill="var(--accent, #000000)" d="M61 0H149C149 24 130 43 105 43C80 43 61 24 61 0Z"/>
+  <!-- The double-layer shoulder: a black cap on top of the sleeve. Its top edge is straight across
+       the arm, square to the arm, so it is flat from the side; the bottom edge is a half-circle. -->
+  <path fill="var(--accent, #000000)" d="M70.2 26.3L73.5 28.1L76.8 27.9L80.1 27.6L83.4 27.2L86.7 26.8L90 26.3L93.3 25.8L96.6 25.4L99.9 24.9L103.2 24.5L106.5 24.1L109.8 23.7L113.1 23.4L116.4 23.1L119.7 22.9L123 22.6L126.3 22.4L129.6 22.2L132.9 22L136.2 21.7L139.5 21.4L142.8 22L139.5 26.7L136.2 30.3L132.9 33.3L129.6 35.7L126.3 37.6L123 39.2L119.7 40.5L116.4 41.5L113.1 42.3L109.8 42.7L106.5 43L103.2 43L99.9 42.7L96.6 42.2L93.3 41.5L90 40.4L86.7 39.1L83.4 37.5L80.1 35.5L76.8 33L73.5 30Z"/>
 </svg>
