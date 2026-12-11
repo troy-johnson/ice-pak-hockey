@@ -25,7 +25,7 @@
           "name": false,
           "outline": false,
           "number": {"height": 12, "top": 10},
-          "sleeve": {"height": 4, "top": 7.75}
+          "sleeve": {"height": 4, "top": 7.5}
         },
         "art": {
           "front": "art/current-red-front.svg",
