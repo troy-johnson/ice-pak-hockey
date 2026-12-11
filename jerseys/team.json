@@ -12,6 +12,7 @@
         "body": "#BF082F",
         "ink": "#000000",
         "accent": "#000000",
+        "inside": "#FFFFFF",
         "crest": "crest-red",
         "left_patch": "anniversary",
         "right_patch": "anniversary",
