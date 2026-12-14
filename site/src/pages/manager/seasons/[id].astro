@@ -137,7 +137,7 @@ if (Astro.request.method === "POST") {
     const playerId = count(data, "playerId");
     if (text(data, "registered") === "yes") await addBondRegistrations(id, [{ playerId, joinedOn: today }]);
     else await removeBondRegistration(id, playerId);
-    return Astro.redirect(bondSection);
+    return Astro.redirect(text(data, "from") === "board" ? `${Astro.url.pathname}#needs-bond` : bondSection);
   }
   if (intent === "new-season") {
     const leagueId = count(data, "leagueId");
@@ -221,6 +221,9 @@ const message = chaseMessage(title, players);
 
 // Bond registration: only Mammoth Ice Center uses Bond.
 const usesBond = leagueSeason.leagueShortName === "MIC";
+const bondRosterUrl = leagueSeason.name === "MIC Winter '27"
+  ? "https://bondsports.co/user/my-teams-roster?teamFolderId=187283"
+  : null;
 const missing = notRegistered(players, registered);
 const inBond = players.filter((player) => registered.has(player.id));
 const expected = players.filter(mustRegister).length;
@@ -452,7 +455,8 @@ const STATUS_LABELS = { "full-time": "Full-time", "part-time": "Part-time", goal
           </form>
         )
       }
-      <div class="board">
+      {usesBond && <a class="bond-jump" href="#needs-bond">Needs Bond registration: {missing.length}</a>}
+      <div class:list={["board", { "with-bond": usesBond }]}>
         {
           columns.map((column) => {
             const list = players.filter((player) => player.answer === column.answer);
@@ -491,6 +495,43 @@ const STATUS_LABELS = { "full-time": "Full-time", "part-time": "Part-time", goal
               </div>
             );
           })
+        }
+        {
+          usesBond && (
+            <aside class="card bond-col" id="needs-bond">
+              <div class="col-head">
+                <b>Needs Bond registration</b>
+                <span class="count">{missing.length}</span>
+              </div>
+              <p class="muted small">
+                {expected - missing.length} of {expected} registered
+                {leagueSeason.registerBy && ` · Due ${shortDate(leagueSeason.registerBy)}`}
+                {isLate && <span class="tag loss">Late</span>}
+              </p>
+              {bondRosterUrl && <a href={bondRosterUrl} target="_blank" rel="noreferrer">Open Bond roster</a>}
+              <a href="#bond">Update registrations</a>
+              {missing.length === 0 ? (
+                <p class="small">{expected ? "Everyone has registered." : "No Players to register."}</p>
+              ) : (
+                <ul>
+                  {missing.map((player) => (
+                    <li>
+                      <b>{player.firstName} {player.lastName}</b>
+                      <small>{player.answer && LABELS[player.answer]}</small>
+                      <form method="POST">
+                        <input type="hidden" name="intent" value="bond-mark" />
+                        <input type="hidden" name="from" value="board" />
+                        <input type="hidden" name="playerId" value={player.id} />
+                        <button class="ghost small" name="registered" value="yes" aria-label={`Mark ${player.firstName} ${player.lastName} registered in Bond`}>
+                          Mark registered
+                        </button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </aside>
+          )
         }
       </div>
       <div class="remove-drop" data-drop="">Drop a Player here to remove the answer</div>

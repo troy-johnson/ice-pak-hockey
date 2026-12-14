@@ -7867,9 +7867,47 @@ form.sync {
 }
 
 /* Bond registration: who has registered, and who has not */
+#needs-bond,
 #bond {
   /* A save goes back to this section, below the fixed header. */
   scroll-margin-top: 130px;
+}
+
+@media (min-width: 1001px) {
+  .board.with-bond {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(210px, 1.15fr);
+  }
+
+  .bond-jump {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  #needs-bond {
+    grid-column: 1 / -1;
+  }
+
+  .bond-jump {
+    display: inline-block;
+    margin-bottom: 12px;
+  }
+}
+
+#needs-bond {
+  display: grid;
+  gap: 8px;
+  border-top: 3px solid var(--accent);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+#needs-bond li {
+  display: block;
+}
+
+#needs-bond form {
+  margin-top: 6px;
 }
 
 .bond-cols {
