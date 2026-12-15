@@ -1,6 +1,7 @@
 """Write the art of the Jersey Lab team pack from the art of the site.
 
     uv run --with fonttools jerseys/make_art.py
+    uv run --with fonttools --with pymupdf jerseys/make_art.py --blue-white "/path/to/art"
 
 It writes, in jerseys/:
 - crest-third.svg: a copy of site/public/crest-third.svg.
@@ -9,6 +10,7 @@ It writes, in jerseys/:
   site/scripts/jersey_art/fonts.json. Jersey Lab reads a number font as a TTF.
 """
 
+import argparse
 import json
 import shutil
 from pathlib import Path
@@ -26,8 +28,8 @@ SCALE = 7
 GAP = 100 / 12
 
 
-def patch():
-    items = json.loads((ART / "logo_anniv.json").read_text())
+def patch(source="logo_anniv.json", output="anniversary-patch.svg"):
+    items = json.loads((ART / source).read_text())
     x0 = min(i["rect"][0] for i in items)
     y0 = min(i["rect"][1] for i in items)
     x1 = max(i["rect"][2] for i in items)
@@ -38,7 +40,36 @@ def patch():
         paths.append(f'<path d="{i["d"]}" fill="{i["fill"] or "none"}"{rule}/>')
     box = f"{x0:.1f} {y0:.1f} {x1 - x0:.1f} {y1 - y0:.1f}"
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}">\n' + "\n".join(paths) + "\n</svg>\n"
-    (OUT / "anniversary-patch.svg").write_text(svg)
+    (OUT / output).write_text(svg)
+
+
+def crest(source, output, first):
+    """Keep only the 29 crest paths. The home sheet also contains sponsor artwork."""
+    import pymupdf
+
+    with pymupdf.open(source, filetype="pdf") as doc:
+        shapes = doc[0].get_drawings()[first:first + 29]
+    if len(shapes) != 29 or any(shape["type"] != "f" for shape in shapes):
+        raise ValueError(f"Check the crest layers in {source.name}.")
+    bounds = pymupdf.Rect(shapes[0]["rect"])
+    paths = []
+    for shape in shapes:
+        bounds |= shape["rect"]
+        commands = []
+        last = None
+        for kind, start, *points in shape["items"]:
+            if kind not in ("l", "c"):
+                raise ValueError(f"Unexpected crest path: {kind}")
+            if start != last:
+                commands.append(f"M{start.x:.3f} {start.y:.3f}")
+            commands.append(kind.upper() + " ".join(f"{p.x:.3f} {p.y:.3f}" for p in points))
+            last = points[-1]
+        colour = "#" + "".join(f"{round(c * 255):02x}" for c in shape["fill"])
+        rule = ' fill-rule="evenodd"' if shape["even_odd"] else ""
+        paths.append(f'<path fill="{colour}"{rule} d="{"".join(commands)}Z"/>')
+    box = f"{bounds.x0:.3f} {bounds.y0:.3f} {bounds.width:.3f} {bounds.height:.3f}"
+    (OUT / output).write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}">\n'
+                              + "\n".join(paths) + "\n</svg>\n")
 
 
 def area(ring):
@@ -54,15 +85,16 @@ def inside(point, ring):
     return hit
 
 
-def digits():
-    font = json.loads((ART / "fonts.json").read_text())["pro_block"]
-    names = {str(d): name for d, name in enumerate("zero one two three four five six seven eight nine".split())}
+def digits(source="pro_block", kit="third"):
+    font = json.loads((ART / "fonts.json").read_text())[source]
+    gap = GAP if kit == "third" else font["gap"]
+    names = {str(d): name for d, name in enumerate(["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"])}
     order = [".notdef", *names.values()]
     glyphs = {".notdef": TTGlyphPen(None).glyph()}
     metrics = {".notdef": (round((59.2 + GAP) * SCALE), 0)}
     for digit, name in names.items():
         glyph = font["digits"][digit]
-        rings = [[((x + GAP / 2) * SCALE, (100 - y) * SCALE) for x, y in ring] for ring in glyph["rings"]]
+        rings = [[((x + gap / 2) * SCALE, (100 - y) * SCALE) for x, y in ring] for ring in glyph["rings"]]
         pen = TTGlyphPen(None)
         for ring in rings:
             hole = any(other is not ring and inside(ring[0], other) for other in rings)
@@ -74,21 +106,31 @@ def digits():
                 pen.lineTo(point)
             pen.closePath()
         glyphs[name] = pen.glyph()
-        metrics[name] = (round((glyph["w"] + GAP) * SCALE), round(GAP / 2 * SCALE))
+        metrics[name] = (round((glyph["w"] + gap) * SCALE), round(gap / 2 * SCALE))
     builder = FontBuilder(1000, isTTF=True)
     builder.setupGlyphOrder(order)
     builder.setupCharacterMap({ord(d): name for d, name in names.items()})
     builder.setupGlyf(glyphs)
     builder.setupHorizontalMetrics(metrics)
     builder.setupHorizontalHeader(ascent=800, descent=-200)
-    builder.setupNameTable({"familyName": "Ice Pak Third Digits", "styleName": "Regular"})
+    builder.setupNameTable({"familyName": f"Ice Pak {kit.title()} Digits", "styleName": "Regular"})
     builder.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200, sCapHeight=700, sxHeight=500)
     builder.setupPost()
-    builder.save(OUT / "third-digits.ttf")
+    builder.save(OUT / f"{kit}-digits.ttf")
 
 
 if __name__ == "__main__":
-    shutil.copyfile(ROOT / "site/public/crest-third.svg", OUT / "crest-third.svg")
-    patch()
-    digits()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--blue-white", type=Path, metavar="ART_DIRECTORY")
+    directory = parser.parse_args().blue_white
+    if directory:
+        crest(directory / "Jesey_Logos.ai", "crest-home.svg", 1)
+        crest(directory / "Logo_IcePak.ai", "crest-away.svg", 0)
+        patch("logo_flag.json", "flag.svg")
+        digits("chief", "home")
+        digits("away_italic", "away")
+    else:
+        shutil.copyfile(ROOT / "site/public/crest-third.svg", OUT / "crest-third.svg")
+        patch()
+        digits()
     print("wrote", ", ".join(p.name for p in sorted(OUT.glob("*")) if p.suffix in (".svg", ".ttf")))

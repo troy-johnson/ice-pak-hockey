@@ -4,7 +4,13 @@
   "font": "Graduate-Regular.ttf",
   "player": "ICE PAK",
   "number": "18",
-  "marks": {"crest-red": "crest-third.svg", "anniversary": "anniversary-patch.svg"},
+  "marks": {
+    "crest-red": "crest-third.svg",
+    "anniversary": "anniversary-patch.svg",
+    "crest-blue": "crest-home.svg",
+    "crest-white": "crest-away.svg",
+    "flag": "flag.svg"
+  },
   "patch_inset": -0.25,
   "kits": {
     "third": {
@@ -62,6 +68,70 @@
           "front": "art/direction-a-front.svg",
           "back": "art/direction-a-back.svg",
           "sleeve": "art/direction-a-sleeve.svg"
+        }
+      }
+    },
+    "home": {
+      "current": {
+        "name": "Home Blue",
+        "change": "Add the navy home jersey with flag patches, white piping and Chief numbers.",
+        "inspiration": "The navy home jersey carries a white mountain range below the crest. The flag patches sit above the white piping.",
+        "notes": "Light blue outlines the white Chief numbers. A narrow blue and grey stripe follows the peaks above the wide white band.",
+        "body": "#1D3160",
+        "ink": "#FFFFFF",
+        "accent": "#5AA5CF",
+        "inside": "#FFFFFF",
+        "crest": "crest-blue",
+        "left_patch": "flag",
+        "right_patch": "flag",
+        "stripe": "none",
+        "collar": "mls-pro",
+        "trim_role": "body",
+        "crest_size": 12,
+        "number_font": "home-digits.ttf",
+        "lettering": {
+          "name": false,
+          "number": {"height": 10, "top": 7.5},
+          "sleeve": {"height": 3.25, "top": 5.5}
+        },
+        "art": {
+          "front": "art/home-front.svg",
+          "back": "art/home-back.svg",
+          "sleeve": "art/home-sleeve.svg"
+        }
+      }
+    },
+    "away": {
+      "current": {
+        "name": "Away White",
+        "change": "Add the white away jersey with navy shoulders, mountain hem and italic numbers.",
+        "inspiration": "The white away jersey reverses the mountain crest. Navy shoulders and sleeves frame the white chest.",
+        "notes": "A white line separates the navy back number from its light blue outline. White sleeve numbers sit above the chevrons.",
+        "body": "#FFFFFF",
+        "ink": "#1D3160",
+        "accent": "#5AA5CF",
+        "inside": "#FFFFFF",
+        "crest": "crest-white",
+        "left_patch": "none",
+        "right_patch": "none",
+        "stripe": "none",
+        "collar": "mls-pro",
+        "trim_role": "ink",
+        "shoulder_role": "ink",
+        "rib_stripe": true,
+        "sleeve_ink": "#FFFFFF",
+        "number_keyline": "#FFFFFF",
+        "crest_size": 12,
+        "number_font": "away-digits.ttf",
+        "lettering": {
+          "name": false,
+          "number": {"height": 10, "top": 8.5},
+          "sleeve": {"height": 3.75, "top": 4}
+        },
+        "art": {
+          "front": "art/away-front.svg",
+          "back": "art/away-back.svg",
+          "sleeve": "art/away-sleeve.svg"
         }
       }
     }

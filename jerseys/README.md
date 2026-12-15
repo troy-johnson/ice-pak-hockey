@@ -10,6 +10,18 @@ The Jersey Lab team pack of Ice Pak. Jersey Lab draws each Jersey Design in 2D a
   uv run --with fonttools jerseys/make_art.py
   ```
 
+## Home Blue and Away White
+
+The home crest comes from `Jesey_Logos.ai`. The away crest comes from `Logo_IcePak.ai`. To regenerate the crests, home flag, and both number fonts, run:
+
+```sh
+SOURCE_DATE_EPOCH=1797292800 uv run --with fonttools --with pymupdf jerseys/make_art.py --blue-white "/path/to/art"
+```
+
+The home jersey uses the Chief numbers, flag patches, and white piping. The away jersey has a navy yoke and sleeves. A white line separates the navy back digits from the blue outline. The away proof supplied the 9 and 7. See `site/scripts/away_font.py` for the other digits.
+
+The sleeve and hem shapes follow the measurements in `kit_home` and `kit_away` in `site/scripts/jersey_art.py`. The fronts mirror the back hem at the seams. The front piping, crest sizes, and pro collar shapes are estimates for review.
+
 ## Current Red
 
 The third Kit as JOG made it. The sources are the JOG customer art approval form of 20 Jan 2026 and photos of a real Jersey.
