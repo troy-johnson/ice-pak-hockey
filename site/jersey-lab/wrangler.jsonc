@@ -1,0 +1,18 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ice-pak-jersey-lab",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-11-10",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "jerseys.icepakhockey.com", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "vars": {
+    "TEAM_DOMAIN": "https://troyjohnson.cloudflareaccess.com",
+    "POLICY_AUD": "81735ab99522401e7932c6746f336e7c02ef62faab2e52eb1a1cf7ffa4439c1b"
+  }
+}

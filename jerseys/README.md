@@ -27,13 +27,41 @@ Direction A keeps Current Red's colours, crest, shoulder caps, collar, and block
 
 The hem uses the mountain line from the away proof. The sleeve stripes turn at 58% of the distance from the outer crease to the underarm. Both panels use the home jersey's narrow stripe, gap, and wide stripe in black. See `kit_away` and `kit_home` in `site/scripts/jersey_art.py`. The front mirrors the back so the stripes meet at each side seam.
 
-## Build
+## Manager access
+
+The `ice-pak-jersey-lab` Worker serves only `jerseys.icepakhockey.com`. The **Ice Pak Jersey Lab** application in Cloudflare Access covers the entire hostname. It uses the same email login as **Ice Pak Managers**. Update both Allow lists when Managers change. Keep their addresses out of git.
+
+Before deployment, check that the application covers all paths and allows only Managers. Check its audience against `POLICY_AUD` in `site/jersey-lab/wrangler.jsonc`. The Worker checks the hostname and the signed Access token before it serves any file. Keep `run_worker_first` on and `workers_dev` and `preview_urls` off.
+
+## Build and deploy
+
+Run these commands from the Ice Pak checkout that contains the approved pack. Keep the private board history outside both repositories. Restore the archive before a rebuild on another computer.
+
+```sh
+pack="$PWD/jerseys"
+output="$PWD/site/jersey-lab/dist"
+cd ~/projects/jersey-lab
+npm ci
+uv run --locked python lab.py --team "$pack" --build "$output" --history ~/jersey-boards/ice-pak
+cd "$pack/../site"
+pnpm install --frozen-lockfile
+pnpm exec wrangler deploy --config jersey-lab/wrangler.jsonc --dry-run
+```
+
+Check that `site/jersey-lab/dist` contains only the intended viewer, boards, and models. Ask Troy before the first production deployment. From `site/`, deploy the Jersey Lab Worker with its own configuration:
+
+```sh
+pnpm exec wrangler deploy --config jersey-lab/wrangler.jsonc
+```
+
+In a signed-out browser, check `/`, `/jersey-pentagon.glb`, and `/board-third.current.v1.png` on the jersey hostname. Each request must require login or return a refusal. Check that Cloudflare lists no active preview or `workers.dev` addresses. Sign in as a Manager on a phone and a computer. Open a board, compare the jerseys, and rotate a model.
+
+## Local preview
 
 Jersey Lab is in `~/projects/jersey-lab`. From there:
 
 ```sh
-uv run --locked python lab.py --team ~/projects/ice-pak-hockey/jerseys          # local server
-uv run --locked python lab.py --team ~/projects/ice-pak-hockey/jerseys --build dist/ice-pak
+uv run --locked python lab.py --team ~/projects/ice-pak-hockey-jerseys/jerseys --history ~/jersey-boards/ice-pak
 ```
 
 Keep maker proofs, sponsor art, and Player data out of this folder. The repo is public.
