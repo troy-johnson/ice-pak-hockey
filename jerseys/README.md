@@ -21,6 +21,12 @@ The third Kit as JOG made it. The sources are the JOG customer art approval form
 - `third-digits.ttf` holds the digits only, traced from the JOG catalog.
 - JOG Pentagon Neck: a round opening with black binding and a pentagon insert of body cloth.
 
+## Direction A
+
+Direction A keeps Current Red's colours, crest, shoulder caps, collar, and block numbers. It drops both anniversary patches.
+
+The hem uses the mountain line from the away proof. The sleeve stripes turn at 58% of the distance from the outer crease to the underarm. Both panels use the home jersey's narrow stripe, gap, and wide stripe in black. See `kit_away` and `kit_home` in `site/scripts/jersey_art.py`. The front mirrors the back so the stripes meet at each side seam.
+
 ## Build
 
 Jersey Lab is in `~/projects/jersey-lab`. From there:

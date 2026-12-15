@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320">
+  <path fill="#000000" fill-opacity=".22" d="M0 44H240V45.2H0Z"/>
+  <!-- Reverse the back ridge to join both bands at the side seams. -->
+  <g transform="translate(240 0) scale(-1 1)">
+    <path fill="var(--accent, #000000)" d="M0 250L53 271L111 235L162 278L194 252L240 272V277L194 257L162 283L111 240L53 276L0 255Z"/>
+    <path fill="var(--accent, #000000)" d="M0 261L53 282L111 246L162 289L194 263L240 283V298L194 278L162 304L111 261L53 297L0 276Z"/>
+  </g>
+</svg>

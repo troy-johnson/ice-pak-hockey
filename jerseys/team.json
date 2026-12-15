@@ -35,6 +35,34 @@
           "back": "art/current-red-back.svg",
           "sleeve": "art/current-red-sleeve.svg"
         }
+      },
+      "direction-a": {
+        "name": "Direction A",
+        "change": "Add black mountain stripes to the hem and sleeves and remove the anniversary patches.",
+        "inspiration": "The mountain line from the white away jersey meets the paired stripes of the navy home jersey.",
+        "notes": "A narrow black stripe follows the peaks above a wider band. The stripes dip toward each cuff below the block numbers.",
+        "body": "#BF082F",
+        "ink": "#000000",
+        "accent": "#000000",
+        "inside": "#FFFFFF",
+        "crest": "crest-red",
+        "left_patch": "none",
+        "right_patch": "none",
+        "stripe": "none",
+        "collar": "pentagon",
+        "crest_size": 12,
+        "number_font": "third-digits.ttf",
+        "lettering": {
+          "name": false,
+          "outline": false,
+          "number": {"height": 12, "top": 10},
+          "sleeve": {"height": 4, "top": 7}
+        },
+        "art": {
+          "front": "art/direction-a-front.svg",
+          "back": "art/direction-a-back.svg",
+          "sleeve": "art/direction-a-sleeve.svg"
+        }
       }
     }
   }
