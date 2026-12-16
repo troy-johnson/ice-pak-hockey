@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 260">
   <path fill="var(--ink, #1D3160)" d="M0 0H210V260H0Z"/>
+  <g data-stripes="true">
   <path fill="var(--accent, #5AA5CF)" d="M0 110L44 103L105 139L166 103L210 110V115L166 108L105 144L44 108L0 115Z"/>
   <path fill="#9D9FA2" d="M0 114L44 107L105 143L166 107L210 114V118L166 111L105 147L44 111L0 118Z"/>
   <path fill="#FFFFFF" d="M0 117L44 110L105 146L166 110L210 117V123L166 116L105 152L44 116L0 123Z"/>
+  </g>
 </svg>

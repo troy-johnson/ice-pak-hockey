@@ -44,7 +44,8 @@
       },
       "direction-a": {
         "name": "Direction A",
-        "change": "Add black mountain stripes to the hem and sleeves and remove the anniversary patches.",
+        "change": "Make the mountain stripes editable and match the socks to the black bands.",
+        "sock_style": "mountain",
         "inspiration": "The mountain line from the white away jersey meets the paired stripes of the navy home jersey.",
         "notes": "A narrow black stripe follows the peaks above a wider band. The stripes dip toward each cuff below the block numbers.",
         "body": "#BF082F",
@@ -74,7 +75,10 @@
     "home": {
       "current": {
         "name": "Home Blue",
-        "change": "Add the navy home jersey with flag patches, white piping and Chief numbers.",
+        "change": "Separate the mountain stripes from the home piping and add matching socks.",
+        "sock_style": "mountain",
+        "band_main": "#FFFFFF",
+        "band_edge": "#5AA5CF",
         "inspiration": "The navy home jersey carries a white mountain range below the crest. The flag patches sit above the white piping.",
         "notes": "Light blue outlines the white Chief numbers. A narrow blue and grey stripe follows the peaks above the wide white band.",
         "body": "#1D3160",
@@ -104,7 +108,10 @@
     "away": {
       "current": {
         "name": "Away White",
-        "change": "Add the white away jersey with navy shoulders, mountain hem and italic numbers.",
+        "change": "Separate the mountain stripes from the navy yoke and add matching socks.",
+        "sock_style": "mountain",
+        "band_main": "#1D3160",
+        "band_edge": "#5AA5CF",
         "inspiration": "The white away jersey reverses the mountain crest. Navy shoulders and sleeves frame the white chest.",
         "notes": "A white line separates the navy back number from its light blue outline. White sleeve numbers sit above the chevrons.",
         "body": "#FFFFFF",

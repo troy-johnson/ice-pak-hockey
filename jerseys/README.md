@@ -4,6 +4,7 @@ The Jersey Lab team pack of Ice Pak. Jersey Lab draws each Jersey Design in 2D a
 
 - `team.json`: the Kits, their Jersey Designs, colours, marks, and lettering. Sizes are inches, from the maker's spec sheet.
 - `art/`: the panel art of each Jersey Design.
+- Each `data-stripes="true"` group contains the replaceable hem or sleeve stripes. Keep the piping and shoulder art outside these groups. The matching socks use the `sock_style` pattern and the colours in `team.json`.
 - `crest-third.svg`, `anniversary-patch.svg`, and `third-digits.ttf`: written by `make_art.py` from the art of the site. Run it again after a change to that art:
 
   ```sh
