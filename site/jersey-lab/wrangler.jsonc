@@ -11,6 +11,15 @@
     "binding": "ASSETS",
     "run_worker_first": true
   },
+  // Saved Designs. A separate database from the Ice Pak site.
+  "d1_databases": [
+    {
+      "binding": "DESIGNS",
+      "database_name": "jersey-lab-designs",
+      "database_id": "b78c5e01-a58a-4373-9d84-001c49ce4480",
+      "migrations_dir": "migrations"
+    }
+  ],
   "vars": {
     "TEAM_DOMAIN": "https://troyjohnson.cloudflareaccess.com",
     "POLICY_AUD": "81735ab99522401e7932c6746f336e7c02ef62faab2e52eb1a1cf7ffa4439c1b"
