@@ -46,6 +46,27 @@ The `ice-pak-jersey-lab` Worker serves only `jerseys.icepakhockey.com`. The **Ic
 
 Before deployment, check that the application covers all paths and allows only Managers. Check its audience against `POLICY_AUD` in `site/jersey-lab/wrangler.jsonc`. The Worker checks the hostname and the signed Access token before it serves any file. Keep `run_worker_first` on and `workers_dev` and `preview_urls` off.
 
+## Saved designs
+
+Managers can save their edits as Saved Designs. The Worker keeps them in a separate D1 database, `jersey-lab-designs`, with the binding `DESIGNS`. The Ice Pak site database does not hold them. `site/jersey-lab/designs.ts` has the API, and `site/jersey-lab/migrations/` has the schema.
+
+- Each save adds a revision. Nothing is deleted: a Manager can archive a design and restore it later.
+- A save names the revision that it changes. The Worker refuses it when another Manager saved first.
+- The Worker records the email of the signed-in Manager on each save. Do not export the database into this repo, because the repo is public.
+
+Apply a new migration before the deploy that needs it. From `site/`:
+
+```sh
+pnpm exec wrangler d1 migrations apply jersey-lab-designs --remote --config jersey-lab/wrangler.jsonc
+```
+
+To test without Cloudflare Access, run the local Worker in `wrangler.dev.jsonc`. It has no login check, so never deploy it. Build the site to a temporary folder first, then from `site/`:
+
+```sh
+pnpm exec wrangler d1 migrations apply jersey-lab-designs-dev --local --config jersey-lab/wrangler.dev.jsonc
+pnpm exec wrangler dev --config jersey-lab/wrangler.dev.jsonc --assets /path/to/build
+```
+
 ## Build and deploy
 
 Run these commands from the Ice Pak checkout that contains the approved pack. Keep the private board history outside both repositories. Restore the archive before a rebuild on another computer.

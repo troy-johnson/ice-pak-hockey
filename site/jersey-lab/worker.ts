@@ -1,9 +1,11 @@
 import { managerEmail } from "../src/lib/access";
+import { type Database, handleDesigns } from "./designs";
 
 interface JerseyEnv {
   TEAM_DOMAIN: string;
   POLICY_AUD: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
+  DESIGNS?: Database;
 }
 
 export default {
@@ -19,6 +21,9 @@ export default {
       dev: false,
     });
     if (!manager) return forbidden();
+
+    const api = await handleDesigns(request, env.DESIGNS, manager);
+    if (api) return api;
 
     const asset = await env.ASSETS.fetch(request);
     const response = new Response(asset.body, asset);
