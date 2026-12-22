@@ -54,6 +54,8 @@ Managers can save their edits as Saved Designs. The Worker keeps them in a separ
 - A save names the revision that it changes. The Worker refuses it when another Manager saved first.
 - The Worker records the email of the signed-in Manager on each save. Do not export the database into this repo, because the repo is public.
 
+Managers can also upload artwork. `site/jersey-lab/artworks.ts` has that API, and the same database holds the files. The browser cleans each file. The Worker refuses scripts, links, and any tag that is not on its list.
+
 Apply a new migration before the deploy that needs it. From `site/`:
 
 ```sh

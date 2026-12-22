@@ -40,20 +40,20 @@ interface Row {
 
 const MAX_BODY = 64 * 1024;
 const MAX_SETTINGS = 16 * 1024;
-const ID = /^[a-f0-9]{12}$/;
+export const ID = /^[a-f0-9]{12}$/;
 const SLUG = /^[a-z0-9-]{1,40}$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 const SELECT = `SELECT d.*, r.number AS revision, r.settings, r.player, r.jersey_number
   FROM designs d JOIN revisions r ON r.design_id = d.id`;
 
-class Refusal extends Error {
+export class Refusal extends Error {
   constructor(readonly status: number, message: string, readonly extra: object = {}) {
     super(message);
   }
 }
 
-function reply(body: unknown, status = 200): Response {
+export function reply(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
@@ -79,7 +79,7 @@ function record(row: Row) {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-function text(value: unknown, field: string, max: number): string {
+export function text(value: unknown, field: string, max: number): string {
   // Collapse runs of whitespace, so a name has no line breaks or control characters.
   const clean = typeof value === "string" ? value.replace(/[\s\p{Cc}]+/gu, " ").trim() : "";
   if (!clean || clean.length > max) throw new Refusal(400, `Give a ${field} of 1 to ${max} characters.`);
@@ -111,12 +111,12 @@ function lettering(body: Record<string, unknown>): [string, string] {
   return [text(body.player, "player name", 24), number];
 }
 
-async function read(request: Request): Promise<Record<string, unknown>> {
+export async function read(request: Request, max = MAX_BODY): Promise<Record<string, unknown>> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     throw new Refusal(415, "Send JSON.");
   }
   const raw = await request.text();
-  if (raw.length > MAX_BODY) throw new Refusal(413, "The request is too large.");
+  if (raw.length > max) throw new Refusal(413, "The request is too large.");
   let body: unknown;
   try {
     body = JSON.parse(raw);
@@ -135,7 +135,7 @@ async function find(db: Database, id: string, revision?: number): Promise<Row> {
   return row;
 }
 
-const newId = () => crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+export const newId = () => crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 
 const conflict = (error: unknown) => error instanceof Error && /UNIQUE constraint failed/.test(error.message);
 

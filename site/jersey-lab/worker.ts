@@ -1,4 +1,5 @@
 import { managerEmail } from "../src/lib/access";
+import { handleArtworks } from "./artworks";
 import { type Database, handleDesigns } from "./designs";
 
 interface JerseyEnv {
@@ -22,7 +23,8 @@ export default {
     });
     if (!manager) return forbidden();
 
-    const api = await handleDesigns(request, env.DESIGNS, manager);
+    const api = await handleDesigns(request, env.DESIGNS, manager)
+      ?? await handleArtworks(request, env.DESIGNS, manager);
     if (api) return api;
 
     const asset = await env.ASSETS.fetch(request);
