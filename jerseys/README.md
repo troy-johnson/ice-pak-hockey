@@ -71,15 +71,16 @@ pnpm exec wrangler dev --config jersey-lab/wrangler.dev.jsonc --assets /path/to/
 
 ## Build and deploy
 
-Run these commands from the Ice Pak checkout that contains the approved pack. Keep the private board history outside both repositories. Restore the archive before a rebuild on another computer.
+**Do not deploy the pack in this folder.** The live site is built from `teams/ice-pak-live` in the private `jersey-lab` repo. That pack has more Jersey Designs than this one, so a deploy from this folder removes them from the site.
+
+Run these commands from the Ice Pak checkout that contains the current Worker. Keep the private board history outside both repositories. Restore the archive before a rebuild on another computer.
 
 ```sh
-pack="$PWD/jerseys"
-output="$PWD/site/jersey-lab/dist"
+site="$PWD/site"
 cd ~/projects/jersey-lab
 npm ci
-uv run --locked python lab.py --team "$pack" --build "$output" --history ~/jersey-boards/ice-pak
-cd "$pack/../site"
+uv run --locked python lab.py --team teams/ice-pak-live --build "$site/jersey-lab/dist" --history ~/jersey-boards/ice-pak
+cd "$site"
 pnpm install --frozen-lockfile
 pnpm exec wrangler deploy --config jersey-lab/wrangler.jsonc --dry-run
 ```
